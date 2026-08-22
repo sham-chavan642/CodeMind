@@ -5,10 +5,13 @@ invented facts. Every report claim is an excerpt tied to a retrieved URL.
 """
 
 import logging
+import os
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, Generator, List, Optional
 from urllib.parse import urlparse
+
+import requests
 
 from .tools.web_search import scrape_webpage_content, tavily_search
 
@@ -117,11 +120,11 @@ def verify_sources(records: List[Dict[str, Any]], question: str, intent: Dict[st
     findings = []
     for record in records:
         evidence = (record.get("content") or record.get("snippet") or "").strip()
-        cleaned_evidence = _clean_evidence(evidence, 1200)
+        cleaned_evidence = _clean_evidence(evidence, 1200, record.get("title", ""))
         if not cleaned_evidence or not record.get("url"):
             continue
         findings.append({
-            "claim": _clean_evidence(cleaned_evidence),
+            "claim": _clean_evidence(cleaned_evidence, title=record.get("title", "")),
             "evidence": cleaned_evidence,
             "source_title": record["title"],
             "source_url": record["url"],
@@ -152,19 +155,30 @@ def validate_findings(findings: List[Dict[str, Any]], retrieved_urls: List[str])
 NOISE_PATTERNS = re.compile(
     r"(sign in|log in|login|close\s+cancel|accept cookies|cookie policy|"
     r"javascript\s+disabled|enable javascript|subscribe to our newsletter|"
-    r"skip to content|all rights reserved|advertisement|\bmenu\b)",
+    r"skip to content|all rights reserved|advertisement|\bmenu\b|"
+    r"share|twitter|facebook|linkedin|copy link|subscribe|newsletter|"
+    r"sign up|register|about us|contact us|privacy policy|terms of use)",
     re.IGNORECASE,
 )
 
 
-def _clean_evidence(text: str, limit: int = 280) -> str:
+def _clean_evidence(text: str, limit: int = 280, title: str = "") -> str:
     """Turn extracted page text into a short readable evidence sentence."""
     cleaned = re.sub(r"<[^>]+>", " ", str(text or ""))
-    cleaned = NOISE_PATTERNS.sub(" ", cleaned)
+    if title:
+        cleaned = re.sub(re.escape(title), " ", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if not cleaned:
         return ""
-    cleaned = re.sub(r"^(home|news|search|menu)\s*[|:-]\s*", "", cleaned, flags=re.IGNORECASE)
+    sentences = re.split(r"(?<=[.!?])\s+|\s*[|•]\s*", cleaned)
+    useful = []
+    for sentence in sentences:
+        sentence = re.sub(r"^(home|news|search|menu)\s*[:\-]\s*", "", sentence, flags=re.IGNORECASE).strip()
+        if len(sentence) >= 12 and not NOISE_PATTERNS.search(sentence):
+            useful.append(sentence)
+    cleaned = " ".join(useful[:3]).strip()
+    if not cleaned:
+        return ""
     if len(cleaned) > limit:
         boundary = cleaned.rfind(" ", 0, limit)
         cleaned = cleaned[:boundary if boundary > 80 else limit].rstrip(" ,;:") + "..."
@@ -194,6 +208,54 @@ def _recommendations_for(intent: Dict[str, Any], findings: List[Dict[str, Any]])
     if intent.get("type") == "time_sensitive_factual":
         return ["Check the cited sources again before acting because time-sensitive facts can change."]
     return ["Use the cited sources to validate the details most relevant to your decision."]
+
+
+def _llm_synthesis(question: str, intent: Dict[str, Any], findings: List[Dict[str, Any]]) -> Optional[str]:
+    """Use an explicitly configured provider to synthesize evidence, never raw page text."""
+    provider = os.getenv("LLM_PROVIDER", "gemini").lower()
+    api_key = (
+        os.getenv("GEMINI_API_KEY") if provider == "gemini" else os.getenv("OPENAI_API_KEY")
+    ) or os.getenv("LLM_API_KEY")
+    if not api_key or api_key.startswith(("your_", "mock_")):
+        return None
+    evidence = "\n".join(
+        f"- {finding['source_title']}: {_clean_evidence(finding.get('evidence'), 500)}"
+        for finding in findings
+    )
+    prompt = (
+        "Answer the user's question using only the verified evidence below. "
+        "Write a concise natural answer with Executive Summary, Key Findings, "
+        "AI Insights, Recommendations, and Sources. Never copy navigation, HTML, "
+        "login text, errors, or unsupported facts.\n\n"
+        f"Question: {question}\nIntent: {intent['type']}\nEvidence:\n{evidence}"
+    )
+    try:
+        if provider == "gemini":
+            response = requests.post(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                params={"key": api_key},
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=20,
+            )
+            response.raise_for_status()
+            text = response.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+        else:
+            endpoint = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1/chat/completions")
+            response = requests.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={"model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+                      "messages": [{"role": "user", "content": prompt}], "temperature": 0.2},
+                timeout=20,
+            )
+            response.raise_for_status()
+            text = response.json()["choices"][0]["message"]["content"].strip()
+        if text:
+            return text
+        logger.warning("LLM returned an empty response; using local evidence synthesis.")
+    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as exc:
+        logger.warning("LLM synthesis failed; using local evidence synthesis: %s", exc)
+    return None
 
 
 def render_report(question: str, intent: Dict[str, Any], findings: List[Dict[str, Any]],
@@ -377,6 +439,9 @@ def run_generic_research(question: str, max_iterations: int = 8,
     retrieved_urls = [record["url"] for record in processed_records]
     logger.info("VERIFIED FINDINGS: %d", len(findings))
     report = render_report(question, intent, findings, search_error, len(processed_records), failed_count)
+    llm_report = _llm_synthesis(question, intent, findings) if findings else None
+    if llm_report:
+        report = llm_report
     insights = _analysis_for(intent, findings)
     recommendations = _recommendations_for(intent, findings)
     logger.info("FINAL REPORT GENERATED")
