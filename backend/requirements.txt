@@ -1,0 +1,12 @@
+fastapi>=0.110.0
+uvicorn>=0.28.0
+pydantic>=2.6.0
+python-dotenv>=1.0.0
+langgraph>=0.0.30
+langchain>=0.1.16
+langchain-core>=0.1.42
+langchain-community>=0.0.32
+duckduckgo-search>=5.0.0
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+sse-starlette>=2.0.0

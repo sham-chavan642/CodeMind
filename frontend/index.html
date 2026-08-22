@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cyber-midnight">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autonomous Research & Competitor Intelligence Agent | AGENTX24</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <div class="app-container">
+        <!-- Top Navigation / Smart Header -->
+        <header class="header">
+            <div class="header-left">
+                <div class="logo-icon">🤖</div>
+                <div class="header-title-block">
+                    <div class="title-row">
+                        <h1>Research & Competitor Intelligence Agent</h1>
+                        <span class="badge hackathon-badge">AGENTX24</span>
+                        <span class="badge version-badge">v2.0 Autonomous</span>
+                    </div>
+                    <p class="subtitle">Multi-Source Gathering: Patents, ArXiv Research, Competitors & Live News with Real-time Threat Prioritization</p>
+                </div>
+            </div>
+
+            <div class="header-right">
+                <!-- Dynamic Theme Switcher -->
+                <div class="theme-selector-wrapper">
+                    <label for="theme-select" class="theme-label">🎨 Theme:</label>
+                    <select id="theme-select" class="theme-dropdown" onchange="changeTheme(this.value)">
+                        <option value="cyber-midnight">🌙 Midnight Cyber</option>
+                        <option value="emerald-matrix">🌿 Emerald Quantum</option>
+                        <option value="nebula-violet">🔮 Nebula Violet</option>
+                        <option value="executive-light">☀️ Clean Executive</option>
+                    </select>
+                </div>
+
+                <div class="status-indicator" title="FastAPI LangGraph Backend Status">
+                    <span class="pulse-dot"></span>
+                    <span id="api-status">API Connected</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dynamic Live Stats Bar -->
+        <section class="stats-bar">
+            <div class="stat-card">
+                <div class="stat-icon">⚡</div>
+                <div class="stat-info">
+                    <span class="stat-label">Reasoning Steps</span>
+                    <span id="stat-steps" class="stat-value">0</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🔬</div>
+                <div class="stat-info">
+                    <span class="stat-label">Patents Discovered</span>
+                    <span id="stat-patents" class="stat-value">0</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">📚</div>
+                <div class="stat-info">
+                    <span class="stat-label">Research Papers</span>
+                    <span id="stat-papers" class="stat-value">0</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🚨</div>
+                <div class="stat-info">
+                    <span class="stat-label">Threat Severity</span>
+                    <span id="stat-threat" class="stat-value severity-normal">NORMAL</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">⏱️</div>
+                <div class="stat-info">
+                    <span class="stat-label">Execution Time</span>
+                    <span id="stat-timer" class="stat-value">0.0s</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Interactive Visual ReAct Graph Flow -->
+        <section class="graph-flow-container">
+            <div class="graph-flow-header">
+                <span class="graph-title">🔄 Autonomous Agent State Flow</span>
+                <span id="graph-active-step" class="graph-current-phase">Phase: Standby</span>
+            </div>
+            <div class="graph-nodes">
+                <div id="node-goal" class="graph-node">
+                    <span class="node-icon">🎯</span>
+                    <span class="node-text">Goal Formulation</span>
+                </div>
+                <div class="node-connector">➔</div>
+                <div id="node-reason" class="graph-node">
+                    <span class="node-icon">🧠</span>
+                    <span class="node-text">Strategic ReAct Reasoning</span>
+                </div>
+                <div class="node-connector">➔</div>
+                <div id="node-tools" class="graph-node">
+                    <span class="node-icon">⚡</span>
+                    <span class="node-text">Multi-Tool Execution</span>
+                </div>
+                <div class="node-connector">➔</div>
+                <div id="node-observe" class="graph-node">
+                    <span class="node-icon">🔍</span>
+                    <span class="node-text">Observation Capture</span>
+                </div>
+                <div class="node-connector">➔</div>
+                <div id="node-diff" class="graph-node">
+                    <span class="node-icon">🔄</span>
+                    <span class="node-text">Change Detection</span>
+                </div>
+                <div class="node-connector">➔</div>
+                <div id="node-prioritize" class="graph-node">
+                    <span class="node-icon">🎯</span>
+                    <span class="node-text">Action Prioritization</span>
+                </div>
+                <div class="node-connector">➔</div>
+                <div id="node-report" class="graph-node">
+                    <span class="node-icon">📊</span>
+                    <span class="node-text">Executive Dossier</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Layout Grid -->
+        <main class="main-content">
+            <!-- Left Panel: Input, Presets & Radar Controls -->
+            <section class="panel control-panel">
+                <div class="panel-header">
+                    <h2>🎯 Strategic Investigation Target</h2>
+                </div>
+
+                <div class="input-group">
+                    <label for="research-goal">Investigation Objective & Competitor Query</label>
+                    <textarea 
+                        id="research-goal" 
+                        placeholder="e.g. Investigate competitor ABC across patents, research publications, and market moves."
+                        rows="3"
+                    ></textarea>
+                </div>
+
+                <!-- Test Case Quick Presets -->
+                <div class="presets-section">
+                    <div class="presets-header">
+                        <label>Demo Investigation Presets:</label>
+                        <span class="shortcut-tip">Press 1-3 to load</span>
+                    </div>
+                    <div class="preset-buttons">
+                        <button class="btn btn-preset" onclick="setGoal('Investigate competitor ABC across patents, research publications, and market moves.')">
+                            <span class="preset-num">#1</span> Deep Multi-Source Investigation (ABC)
+                        </button>
+                        <button class="btn btn-preset" onclick="setGoal('Find the latest announcement and patent filings from competitor ABC.')">
+                            <span class="preset-num">#2</span> Announcement & IP Defensibility
+                        </button>
+                        <button class="btn btn-preset" onclick="setGoal('Compare ABC and XYZ across technology patents and market positioning.')">
+                            <span class="preset-num">#3</span> Head-to-Head Benchmark (ABC vs XYZ)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="action-buttons">
+                    <button id="btn-run-stream" class="btn btn-primary" onclick="startResearch(true)">
+                        <span class="btn-icon">⚡</span> Run Autonomous Agent (Live SSE Stream)
+                    </button>
+                    <button id="btn-run-sync" class="btn btn-secondary" onclick="startResearch(false)">
+                        <span class="btn-icon">🚀</span> Fast Sync Execution
+                    </button>
+                </div>
+
+                <!-- Continuous Monitoring Radar Card -->
+                <div class="monitor-card">
+                    <div class="monitor-header">
+                        <div class="monitor-title">
+                            <span class="radar-dot"></span>
+                            <h3>📡 Continuous Radar Monitoring</h3>
+                        </div>
+                        <button id="btn-toggle-monitor" class="btn btn-xs btn-radar" onclick="toggleContinuousMonitor()">Enable Radar</button>
+                    </div>
+                    <p class="monitor-desc">Autonomous background daemon continuously sweeps target entities, calculates deltas, and dispatches real-time alerts.</p>
+                    <div id="monitor-alerts" class="monitor-alerts">
+                        <div class="alert-empty">Radar idle. Click 'Enable Radar' to start autonomous telemetry sweep.</div>
+                    </div>
+                </div>
+
+                <!-- Database Mini-Widget -->
+                <div class="db-widget">
+                    <div class="db-header">
+                        <h3>📦 Stored Competitor Benchmarks</h3>
+                        <button class="btn-text" onclick="loadDatabaseSnapshots()">Refresh</button>
+                    </div>
+                    <ul id="db-list" class="db-list">
+                        <li class="db-empty">Loading records...</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Center/Right Panel: Multi-Source Intelligence Console -->
+            <section class="panel execution-panel">
+                <!-- Navigation Tabs & Search Controls -->
+                <div class="panel-nav-row">
+                    <div class="panel-header-tabs">
+                        <button id="tab-trace-btn" class="tab-btn active" onclick="switchTab('trace')">
+                            ⚡ ReAct Trace (<span id="step-counter">0</span>)
+                        </button>
+                        <button id="tab-priority-btn" class="tab-btn" onclick="switchTab('priority')">
+                            🎯 Prioritized Matrix (<span id="priority-count">0</span>)
+                        </button>
+                        <button id="tab-patents-btn" class="tab-btn" onclick="switchTab('patents')">
+                            🔬 Patents & IP (<span id="patent-count">0</span>)
+                        </button>
+                        <button id="tab-research-btn" class="tab-btn" onclick="switchTab('research')">
+                            📚 ArXiv Papers (<span id="paper-count">0</span>)
+                        </button>
+                        <button id="tab-report-btn" class="tab-btn" onclick="switchTab('report')">
+                            📊 Executive Dossier
+                        </button>
+                    </div>
+
+                    <!-- Search Filter Box -->
+                    <div class="search-filter-box">
+                        <input type="text" id="filter-input" placeholder="🔍 Filter findings..." oninput="filterIntelligenceCards(this.value)">
+                    </div>
+                </div>
+
+                <!-- 1. Live Trace View -->
+                <div id="view-trace" class="tab-content active">
+                    <div id="empty-state" class="empty-state">
+                        <div class="empty-icon">🧭</div>
+                        <h3>Awaiting Strategic Research Target</h3>
+                        <p>Select an investigation preset or enter a custom query to observe the agent's multi-source ReAct reasoning cycle.</p>
+                    </div>
+
+                    <div id="steps-timeline" class="steps-timeline" style="display: none;">
+                        <!-- Steps injected dynamically -->
+                    </div>
+                </div>
+
+                <!-- 2. Prioritized Action Matrix View -->
+                <div id="view-priority" class="tab-content">
+                    <div class="matrix-header">
+                        <div>
+                            <h3>🎯 Prioritized Strategic Threat & Action Matrix</h3>
+                            <p>Scored by Strategic Threat Level, Action Urgency, and Recommended Organizational Countermeasures.</p>
+                        </div>
+                    </div>
+                    <div id="priority-cards" class="priority-cards">
+                        <div class="matrix-empty">Run research to generate prioritized actionable recommendations.</div>
+                    </div>
+                </div>
+
+                <!-- 3. Patents & IP Radar View -->
+                <div id="view-patents" class="tab-content">
+                    <div class="matrix-header">
+                        <div>
+                            <h3>🔬 Intellectual Property & Patent Radar</h3>
+                            <p>Patent applications, granted claims, and technological moats extracted from USPTO and Google Patents.</p>
+                        </div>
+                    </div>
+                    <div id="patents-cards" class="patent-cards">
+                        <div class="matrix-empty">No patent intelligence gathered yet. Run research to query patent registries.</div>
+                    </div>
+                </div>
+
+                <!-- 4. ArXiv Research View -->
+                <div id="view-research" class="tab-content">
+                    <div class="matrix-header">
+                        <div>
+                            <h3>📚 Scientific Research & Technical Publications</h3>
+                            <p>Academic pre-prints, algorithm architectures, and AI publications authored by competitor research labs.</p>
+                        </div>
+                    </div>
+                    <div id="research-cards" class="research-cards">
+                        <div class="matrix-empty">No scientific papers retrieved yet. Run research to query ArXiv.</div>
+                    </div>
+                </div>
+
+                <!-- 5. Executive Report View -->
+                <div id="view-report" class="tab-content">
+                    <div id="report-empty-state" class="empty-state">
+                        <div class="empty-icon">📄</div>
+                        <h3>Executive Dossier Not Synthesized Yet</h3>
+                        <p>The structured executive report will be generated after the agent finishes its multi-source intelligence loop.</p>
+                    </div>
+
+                    <div id="report-container" class="report-container" style="display: none;">
+                        <div class="report-actions">
+                            <button class="btn btn-sm btn-outline" onclick="copyReport()">📋 Copy Markdown</button>
+                            <button class="btn btn-sm btn-outline" onclick="downloadReport()">💾 Export .MD</button>
+                            <button class="btn btn-sm btn-outline" onclick="exportJSON()">📦 Export .JSON</button>
+                            <button class="btn btn-sm btn-outline" onclick="window.print()">🖨️ Print / PDF</button>
+                        </div>
+                        <div id="report-markdown" class="markdown-body"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <div class="footer-content">
+                <p>AGENTX24 24-Hour Hackathon • Theme: Research & Competitor Tracking • Autonomous Intelligence Agent</p>
+                <div class="footer-links">
+                    <span class="footer-badge">LangGraph Powered</span>
+                    <span class="footer-badge">FastAPI SSE</span>
+                    <span class="footer-badge">Multi-Source Telemetry</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
