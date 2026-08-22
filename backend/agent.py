@@ -34,9 +34,9 @@ def execute_tool(tool_name: str, tool_input: Dict[str, Any]) -> Any:
         return {"status": "error", "error": f"Tool '{tool_name}' failed: {exc}"}
 
 
-def run_research_agent(user_goal: str, max_iterations: int = 8) -> Dict[str, Any]:
-    return run_generic_research(user_goal, max_iterations=max_iterations)
+def run_research_agent(user_goal: str, max_iterations: int = 8, context: str = "") -> Dict[str, Any]:
+    return run_generic_research(user_goal, max_iterations=max_iterations, context=context)
 
 
-def stream_research_agent(user_goal: str, max_iterations: int = 8) -> Generator[Dict[str, Any], None, None]:
-    yield from stream_generic_research(user_goal, max_iterations=max_iterations)
+def stream_research_agent(user_goal: str, max_iterations: int = 8, context: str = "") -> Generator[Dict[str, Any], None, None]:
+    yield from stream_generic_research(user_goal, max_iterations=max_iterations, context=context)

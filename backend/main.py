@@ -17,6 +17,7 @@ from .tools.database_tool import (
     init_database,
 )
 from .tools.change_detection_tool import detect_competitor_changes
+from .memory import context_for, forget, recall, remember
 
 
 # ============================================================
@@ -97,6 +98,7 @@ class ResearchRequest(BaseModel):
         8,
         description="Maximum number of reasoning and tool execution iterations",
     )
+    conversation_id: str = Field("default", min_length=1, max_length=100)
 
 
 class MonitorRequest(BaseModel):
@@ -106,14 +108,27 @@ class MonitorRequest(BaseModel):
     )
 
 
+class MemoryRequest(BaseModel):
+    conversation_id: str = Field("default", min_length=1, max_length=100)
+    memory_key: str = Field(..., min_length=1, max_length=100)
+    value: Any
+    category: str = Field("general", max_length=50)
+
+
 class ResearchResponse(BaseModel):
     user_goal: str
     final_answer: str
+    query: str
+    summary: str
+    key_findings: list
+    ai_insights: list
+    sources: list
     task_completed: bool
     total_steps: int
     research_steps: list
     observations: list
     prioritized_insights: Optional[list] = None
+    recommendations: Optional[list] = None
     patent_findings: Optional[list] = None
     research_papers: Optional[list] = None
     change_delta: Optional[dict] = None
@@ -233,6 +248,7 @@ def execute_research(request: ResearchRequest):
     """
 
     goal = request.goal.strip()
+    conversation_id = request.conversation_id.strip()
 
     if not goal:
         raise HTTPException(
@@ -256,8 +272,12 @@ def execute_research(request: ResearchRequest):
 
         result_state = run_research_agent(
             user_goal=goal,
+            context=context_for(goal, conversation_id),
             max_iterations=request.max_iterations or 8,
         )
+
+        remember("short_term", conversation_id, "last_request", goal, "conversation")
+        remember("short_term", conversation_id, "last_result", result_state.get("final_answer", ""), "tool_output")
 
         return {
             "user_goal": result_state.get(
@@ -269,6 +289,11 @@ def execute_research(request: ResearchRequest):
                 "final_answer",
                 "",
             ),
+            "query": goal,
+            "summary": result_state.get("final_answer", ""),
+            "key_findings": result_state.get("verified_findings", []),
+            "ai_insights": result_state.get("prioritized_insights", []),
+            "sources": result_state.get("source_records", []),
 
             "task_completed": result_state.get(
                 "task_completed",
@@ -296,6 +321,7 @@ def execute_research(request: ResearchRequest):
                 "prioritized_insights",
                 [],
             ),
+            "recommendations": result_state.get("recommendations", []),
 
             "patent_findings": result_state.get(
                 "patent_findings",
@@ -317,6 +343,7 @@ def execute_research(request: ResearchRequest):
             "verified_findings": result_state.get("verified_findings", []),
             "retrieved_urls": result_state.get("retrieved_urls", []),
             "verification_notes": result_state.get("verification_notes", []),
+            "conversation_id": conversation_id,
         }
 
     except Exception as exc:
@@ -335,10 +362,31 @@ def execute_research(request: ResearchRequest):
 # STREAMING RESEARCH - SSE
 # ============================================================
 
+@app.get("/api/memory")
+def get_memory(conversation_id: str = "default", scope: Optional[str] = None, limit: int = 20):
+    if scope and scope not in {"short_term", "long_term"}:
+        raise HTTPException(status_code=400, detail="scope must be short_term or long_term")
+    return {"conversation_id": conversation_id, "memories": recall(scope, conversation_id, limit)}
+
+
+@app.post("/api/memory/long-term")
+def save_long_term_memory(request: MemoryRequest):
+    return remember("long_term", request.conversation_id, request.memory_key,
+                    request.value, request.category)
+
+
+@app.delete("/api/memory")
+def delete_memory(conversation_id: str = "default", scope: Optional[str] = None,
+                  memory_key: Optional[str] = None):
+    if scope and scope not in {"short_term", "long_term"}:
+        raise HTTPException(status_code=400, detail="scope must be short_term or long_term")
+    return {"deleted": forget(conversation_id, scope, memory_key)}
+
 @app.get("/api/research/stream")
 async def stream_research(
     goal: str,
     max_iterations: int = 8,
+    conversation_id: str = "default",
 ):
     """
     Server-Sent Events endpoint.
@@ -371,11 +419,16 @@ async def stream_research(
     async def event_generator():
 
         try:
+            final_answer = ""
 
             for event in stream_research_agent(
                 user_goal=goal,
+                context=context_for(goal, conversation_id),
                 max_iterations=max_iterations,
             ):
+
+                if event.get("event") == "final_answer":
+                    final_answer = event.get("final_answer", "")
 
                 data = json.dumps(
                     event,
@@ -385,6 +438,9 @@ async def stream_research(
                 yield f"data: {data}\n\n"
 
                 await asyncio.sleep(0.35)
+
+            remember("short_term", conversation_id, "last_request", goal, "conversation")
+            remember("short_term", conversation_id, "last_result", final_answer, "tool_output")
 
         except Exception as exc:
 

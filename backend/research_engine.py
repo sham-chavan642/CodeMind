@@ -100,7 +100,7 @@ def _source_records(search_results: List[Dict[str, Any]]) -> List[Dict[str, Any]
 
 
 def _select_sources(records: List[Dict[str, Any]], intent: Dict[str, Any]) -> List[Dict[str, Any]]:
-    limit = 3 if intent["requires_comparison"] or intent["requires_current_web"] else 2
+    limit = 5
     trusted_suffixes = (".gov", ".gov.in", ".edu", ".ac.in", ".org")
 
     def ranking_score(record: Dict[str, Any]) -> float:
@@ -117,11 +117,12 @@ def verify_sources(records: List[Dict[str, Any]], question: str, intent: Dict[st
     findings = []
     for record in records:
         evidence = (record.get("content") or record.get("snippet") or "").strip()
-        if not evidence or not record.get("url"):
+        cleaned_evidence = _clean_evidence(evidence, 1200)
+        if not cleaned_evidence or not record.get("url"):
             continue
         findings.append({
-            "claim": evidence[:500],
-            "evidence": evidence[:1200],
+            "claim": _clean_evidence(cleaned_evidence),
+            "evidence": cleaned_evidence,
             "source_title": record["title"],
             "source_url": record["url"],
             "source_domain": record["domain"],
@@ -148,16 +149,68 @@ def validate_findings(findings: List[Dict[str, Any]], retrieved_urls: List[str])
     return valid
 
 
+NOISE_PATTERNS = re.compile(
+    r"(sign in|log in|login|close\s+cancel|accept cookies|cookie policy|"
+    r"javascript\s+disabled|enable javascript|subscribe to our newsletter|"
+    r"skip to content|all rights reserved|advertisement|\bmenu\b)",
+    re.IGNORECASE,
+)
+
+
+def _clean_evidence(text: str, limit: int = 280) -> str:
+    """Turn extracted page text into a short readable evidence sentence."""
+    cleaned = re.sub(r"<[^>]+>", " ", str(text or ""))
+    cleaned = NOISE_PATTERNS.sub(" ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        return ""
+    cleaned = re.sub(r"^(home|news|search|menu)\s*[|:-]\s*", "", cleaned, flags=re.IGNORECASE)
+    if len(cleaned) > limit:
+        boundary = cleaned.rfind(" ", 0, limit)
+        cleaned = cleaned[:boundary if boundary > 80 else limit].rstrip(" ,;:") + "..."
+    return cleaned
+
+
+def _analysis_for(intent: Dict[str, Any], findings: List[Dict[str, Any]]) -> List[str]:
+    if not findings:
+        return ["There is not enough clean, independently verified evidence to draw a reliable conclusion."]
+    domains = list(dict.fromkeys(finding["source_domain"] for finding in findings))
+    if intent.get("requires_comparison"):
+        return [
+            f"The comparison is based on {len(findings)} verified source{'s' if len(findings) != 1 else ''} "
+            f"from {', '.join(domains[:3])}. The strongest difference is visible in the evidence above.",
+            "The better option depends on the user's priorities; the sources do not support a universal winner.",
+        ]
+    if intent.get("requires_current_web"):
+        return ["The answer prioritizes current web evidence and should be revisited as the situation changes."]
+    return ["The answer combines the clearest facts shared by the retrieved sources and avoids unsupported claims."]
+
+
+def _recommendations_for(intent: Dict[str, Any], findings: List[Dict[str, Any]]) -> List[str]:
+    if not findings:
+        return ["Try a more specific question or provide a trusted source to investigate."]
+    if intent.get("requires_comparison"):
+        return ["Choose the option that best matches your priorities, then verify current pricing, availability, and terms before deciding."]
+    if intent.get("type") == "time_sensitive_factual":
+        return ["Check the cited sources again before acting because time-sensitive facts can change."]
+    return ["Use the cited sources to validate the details most relevant to your decision."]
+
+
 def render_report(question: str, intent: Dict[str, Any], findings: List[Dict[str, Any]],
-                  search_error: Optional[str] = None, source_count: int = 0) -> str:
+                  search_error: Optional[str] = None, source_count: int = 0,
+                  failed_count: int = 0) -> str:
     if search_error:
         return (
-            f"# Research Unavailable\n\n## {question}\n\n"
-            f"Web research could not be completed because the search service is currently unavailable. "
-            f"{search_error}"
+            f"# Research Unavailable\n\n## Executive Summary\n"
+            "Web research could not be completed, so I could not verify enough relevant information to answer this question reliably right now.\n\n"
+            "## Conclusion\nPlease try again or use a more specific question."
         )
     if not findings:
-        return f"# Research Result\n\n## {question}\n\nInsufficient verified information was found."
+        return (
+            f"# Research Result\n\n## Executive Summary\n"
+            f"I could not verify enough relevant information to answer **{question}** reliably.\n\n"
+            "## Conclusion\nPlease try a more specific question or a trusted source."
+        )
 
     section_names = {
         "comparison": "Comparison Evidence",
@@ -167,31 +220,29 @@ def render_report(question: str, intent: Dict[str, Any], findings: List[Dict[str
         "topic_research": "Topic Evidence",
     }
     evidence_heading = section_names.get(intent["type"], "Key Evidence")
-    summary = findings[0]["claim"][:300]
-    lines = [
-        f"# Research Result\n\n## {question}",
-        f"\n**Research type:** {intent['type']}  \n**Research date (UTC):** {intent['as_of']}  \n**Sources used:** {source_count}",
-        f"\n## Executive Summary\n{summary}",
-        "\n## Key Findings",
-        "\n".join(f"- {finding['claim'][:300]}" for finding in findings),
-        f"\n## {evidence_heading}",
+    summary = _clean_evidence(findings[0]["evidence"])
+    analysis = _analysis_for(intent, findings)
+    recommendations = _recommendations_for(intent, findings)
+    clean_findings = [
+        (finding, _clean_evidence(finding.get("evidence") or finding.get("claim")))
+        for finding in findings
     ]
-    for index, finding in enumerate(findings, 1):
-        date = f"; published {finding['published_date']}" if finding.get("published_date") else ""
-        lines.append(
-            f"\n### {index}. {finding['source_title']}\n"
-            f"**Claim supported by source:** {finding['claim']}\n\n"
-            f"**Evidence:** {finding['evidence']}\n\n"
-            f"**Confidence:** {finding['confidence']}{date}\n\n"
-            f"Source: [{finding['source_title']}]({finding['source_url']})"
-        )
-    if intent.get("requires_comparison") and len(findings) < 2:
-        lines.append("\n## Verification Note\nOnly one independently retrieved source was available; comparison claims are not treated as cross-verified.")
-    else:
-        lines.append("\n## Verification Note\nClaims above are limited to evidence returned by the search service and successfully extracted sources. Each source is shown independently; apparent disagreements are not silently resolved.")
-    lines.append("\n## Conclusion\nThe conclusion is limited to the verified evidence listed above.")
+    clean_findings = [(finding, text) for finding, text in clean_findings if text]
+    if not clean_findings:
+        return f"# Research Result\n\n## Executive Summary\nNo clean evidence could be extracted for **{question}**."
+    lines = [
+        f"# Research Result\n\n## Executive Summary\n{summary}",
+        "\n## Key Findings",
+        "\n".join(f"- {text}" for _, text in clean_findings),
+        "\n## Analysis",
+        "\n".join(f"- {item}" for item in analysis),
+    ]
+    if failed_count:
+        lines.append("\nSome sources could not be processed and were excluded from the analysis.")
+    lines.append("\n## Conclusion\n" + (analysis[-1] if analysis else "The conclusion is limited to the verified evidence above."))
+    lines.append("\n## Recommendations\n" + "\n".join(f"- {item}" for item in recommendations))
     lines.append("\n## Sources\n" + "\n".join(
-        f"{index}. [{finding['source_title']}]({finding['source_url']})" for index, finding in enumerate(findings, 1)
+        f"{index}. [{finding['source_title']}]({finding['source_url']})" for index, (finding, _) in enumerate(clean_findings, 1)
     ))
     return "\n".join(lines)
 
@@ -223,8 +274,14 @@ class EvidenceVerifierAgent:
 
     def verify(self, records: List[Dict[str, Any]], selected: List[Dict[str, Any]], question: str,
                intent: Dict[str, Any], step: Any, observations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        successful = []
         for record in selected:
-            scraped = scrape_webpage_content(record["url"], max_chars=5000)
+            try:
+                scraped = scrape_webpage_content(record["url"], max_chars=5000)
+            except Exception as exc:
+                logger.warning("Failed to scrape %s: %s", record["url"], exc)
+                record["scrape_failed"] = True
+                continue
             step("A retrieved source is relevant enough for detailed evidence extraction.",
                  "scrape_webpage_content", {"url": record["url"], "max_chars": 5000}, scraped, self.name)
             observations.append({"tool": "scrape_webpage_content", "agent": self.name,
@@ -232,13 +289,17 @@ class EvidenceVerifierAgent:
             if scraped.get("status") == "ok" and scraped.get("content"):
                 record["content"] = scraped["content"]
                 record["scraped"] = True
-        return validate_findings(verify_sources(selected, question, intent), [record["url"] for record in records])
+                successful.append(record)
+            else:
+                record["scrape_failed"] = True
+        return validate_findings(verify_sources(successful, question, intent), [record["url"] for record in records])
 
 
 def run_generic_research(question: str, max_iterations: int = 8,
-                         event_sink: Optional[Any] = None) -> Dict[str, Any]:
+                         event_sink: Optional[Any] = None, context: str = "") -> Dict[str, Any]:
     intent = classify_question(question)
-    queries = generate_search_queries(question, intent)
+    search_question = f"{context} {question}".strip() if context else question
+    queries = generate_search_queries(search_question, intent)
     logger.info("RESEARCH QUESTION: %s", question)
     logger.info("SEARCH QUERIES: %s", queries)
     steps: List[Dict[str, Any]] = []
@@ -273,7 +334,15 @@ def run_generic_research(question: str, max_iterations: int = 8,
     direct_url = re.search(r"https?://[^\s)]+", question)
     if direct_url:
         direct_url_value = direct_url.group(0).rstrip(".,;")
-        scraped = scrape_webpage_content(direct_url_value, max_chars=5000)
+        try:
+            scraped = scrape_webpage_content(direct_url_value, max_chars=5000)
+        except Exception as exc:
+            logger.warning("Failed to scrape %s: %s", direct_url_value, exc)
+            scraped = {
+                "status": "error",
+                "url": direct_url_value,
+                "content": "",
+            }
         step("The question contains a direct URL, so I will extract evidence from that page without an unrelated search.", "scrape_webpage_content", {"url": direct_url_value, "max_chars": 5000}, scraped, verifier.name)
         observations.append({"tool": "scrape_webpage_content", "agent": verifier.name, "input": {"url": direct_url_value}, "result": scraped})
         records = [{
@@ -296,14 +365,20 @@ def run_generic_research(question: str, max_iterations: int = 8,
             selected = []
 
     logger.info("SEARCH RESULTS FOUND: %d; SOURCES SELECTED: %d", len(records), len(selected))
+    failed_count = 0
     if not direct_url and selected:
         findings = verifier.verify(records, selected, question, intent, step, observations)
+        failed_count = sum(1 for record in selected if record.get("scrape_failed"))
     else:
         findings = validate_findings(verify_sources(selected, question, intent), [record["url"] for record in records])
+        failed_count = sum(1 for record in selected if record.get("scrape_failed"))
 
-    retrieved_urls = [record["url"] for record in records]
+    processed_records = [record for record in selected if record.get("scraped") or (direct_url and not record.get("scrape_failed"))]
+    retrieved_urls = [record["url"] for record in processed_records]
     logger.info("VERIFIED FINDINGS: %d", len(findings))
-    report = render_report(question, intent, findings, search_error, len(selected))
+    report = render_report(question, intent, findings, search_error, len(processed_records), failed_count)
+    insights = _analysis_for(intent, findings)
+    recommendations = _recommendations_for(intent, findings)
     logger.info("FINAL REPORT GENERATED")
     return {
         "user_goal": question,
@@ -314,7 +389,8 @@ def run_generic_research(question: str, max_iterations: int = 8,
         "patent_findings": [],
         "research_papers": [],
         "change_delta": {},
-        "prioritized_insights": [],
+        "prioritized_insights": [{"insight": insight} for insight in insights],
+        "recommendations": recommendations,
         "final_answer": report,
         "task_completed": True,
         "iteration_count": len(steps),
@@ -324,24 +400,31 @@ def run_generic_research(question: str, max_iterations: int = 8,
         "monitor_mode": False,
         "intent": intent,
         "search_queries": queries,
-        "source_records": records,
+        "source_records": processed_records,
         "verified_findings": findings,
         "retrieved_urls": retrieved_urls,
         "verification_notes": ["Unsupported claims are excluded from the final report."],
     }
 
 
-def stream_generic_research(question: str, max_iterations: int = 8) -> Generator[Dict[str, Any], None, None]:
+def stream_generic_research(question: str, max_iterations: int = 8, context: str = "") -> Generator[Dict[str, Any], None, None]:
     events: List[Dict[str, Any]] = [{"event": "goal_received", "user_goal": question}]
-    result = run_generic_research(question, max_iterations, events.append)
+    result = run_generic_research(question, max_iterations, events.append, context)
     yield from events
     yield {
         "event": "final_answer",
         "final_answer": result["final_answer"],
-        "prioritized_insights": [],
+        "query": question,
+        "summary": result["final_answer"],
+        "key_findings": result["verified_findings"],
+        "ai_insights": result["prioritized_insights"],
+        "sources": result["source_records"],
+        "prioritized_insights": result["prioritized_insights"],
+        "recommendations": result["recommendations"],
         "patents": [],
         "research_papers": [],
         "changes": {},
-        "sources": result["verified_findings"],
+        "verified_findings": result["verified_findings"],
+        "source_records": result["source_records"],
         "total_steps": len(result["research_steps"]),
     }

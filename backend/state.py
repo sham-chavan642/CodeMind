@@ -27,6 +27,7 @@ class AgentState(TypedDict):
     research_papers: List[Dict[str, Any]]
     change_delta: Dict[str, Any]
     prioritized_insights: List[Dict[str, Any]]
+    recommendations: List[str]
     final_answer: str
     task_completed: bool
     iteration_count: int
