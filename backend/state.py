@@ -34,3 +34,9 @@ class AgentState(TypedDict):
     current_competitor: Optional[str]
     target_competitors: List[str]
     monitor_mode: bool
+    intent: Dict[str, Any]
+    search_queries: List[str]
+    source_records: List[Dict[str, Any]]
+    verified_findings: List[Dict[str, Any]]
+    retrieved_urls: List[str]
+    verification_notes: List[str]

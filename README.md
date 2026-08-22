@@ -321,6 +321,35 @@ Create `.env` based on `.env.example`:
 GEMINI_API_KEY=your_gemini_api_key
 OPENAI_API_KEY=your_openai_api_key
 GROQ_API_KEY=your_groq_api_key
+TAVILY_API_KEY=your_tavily_api_key
+```
+
+### Task 2: Dynamic External Tools
+The public research runner now uses an evidence-first, domain-agnostic web workflow. It classifies the request, generates a variable-depth query plan, retrieves live Tavily results, deduplicates and ranks sources, extracts detailed evidence, validates provenance, and builds a report from validated findings only. It supports new domains without adding a domain-specific branch.
+
+The workflow selects tools from the query and current observations:
+
+* Current, news, market, competitor, comparison, or evidence-based queries call `tavily_search`.
+* When Tavily returns source URLs and detailed evidence is useful, the agent calls `scrape_webpage_content` for a selected URL.
+* A direct URL calls only the scraper.
+* Stable conceptual questions call neither external tool.
+
+Both tools return structured `{status, results/content, error}` data. Missing keys, timeouts, invalid URLs, empty results, and fetch failures are recorded in the ReAct observation trace. Never commit `.env`.
+
+Every verified finding contains `claim`, `evidence`, `source_title`, `source_url`, `source_domain`, `published_date`, and `confidence`. Reports use only URLs returned by Tavily or a directly requested URL. When evidence is unavailable, the agent says so instead of using the old curated demonstration data.
+
+Run the deterministic Task 2 checks:
+```bash
+python -m unittest backend.test_task2 -v
+```
+
+The legacy `backend/test_cases.py` suite targets the original curated ABC/XYZ demonstration fixtures and will fail without those fabricated fixtures; it is not a valid test for the zero-fabrication workflow. The new Task 2 suite is the authoritative validation for the public runner.
+
+Run live API checks after adding a real Tavily key:
+```bash
+python -c "from backend.agent import run_research_agent; print(run_research_agent('Research Tata Motors latest developments in 2026.')['final_answer'])"
+python -c "from backend.agent import run_research_agent; print(run_research_agent('What is artificial intelligence?')['observations'])"
+python -c "from backend.agent import run_research_agent; print(run_research_agent('Compare Tata Motors and Mahindra in 2026.')['final_answer'])"
 ```
 
 ### Step 4: Run the Application

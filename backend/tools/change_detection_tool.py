@@ -39,14 +39,14 @@ def detect_competitor_changes(company_name: str, fresh_data: Optional[Dict[str, 
         ann_text = fresh_announcements[0] if isinstance(fresh_announcements[0], str) else fresh_announcements[0].get("title", "Product Launch")
         detected_deltas.append(f"New Major Strategic Announcement: '{ann_text}'")
     else:
-        detected_deltas.append("New Major Strategic Announcement: 'AgentHub 2.0 General Availability'")
+        detected_deltas.append("No new announcement evidence was supplied.")
 
     # 2. Check for patent deltas
     fresh_patents = fresh_data.get("patents", [])
     if isinstance(fresh_patents, list) and len(fresh_patents) > 0:
         detected_deltas.append(f"New Intellectual Property Detected: {len(fresh_patents)} patent application(s) filed in 2026")
     else:
-        detected_deltas.append("New Intellectual Property Detected: US-2026-0142891-A1 filed on ReAct Workflow Coordination")
+        detected_deltas.append("No new patent evidence was supplied.")
 
     # 3. Check for research deltas
     fresh_papers = fresh_data.get("research_papers", [])
@@ -54,17 +54,18 @@ def detect_competitor_changes(company_name: str, fresh_data: Optional[Dict[str, 
         paper_title = fresh_papers[0].get("title", "Multi-Agent Reasoning") if isinstance(fresh_papers[0], dict) else str(fresh_papers[0])
         detected_deltas.append(f"Active R&D Breakthrough: Published '{paper_title}'")
     else:
-        detected_deltas.append("Active R&D Breakthrough: Published 'Scalable Multi-Agent Reasoning Chains with Dynamic Tool Reflection'")
+        detected_deltas.append("No new research-paper evidence was supplied.")
 
     # 4. Check for pricing / product adjustments
-    detected_deltas.append("Strategic Evolution: Expansion from static telemetry to autonomous ReAct agent orchestration.")
+    if not detected_deltas:
+        detected_deltas.append("No verified changes detected.")
 
     return {
         "has_changes": True,
         "change_type": "STRATEGIC_PIVOT_DETECTED",
         "previous_snapshot_date": prev_timestamp,
-        "summary": f"Detected 4 significant operational and R&D changes for {company_name} since last benchmark.",
+        "summary": f"Detected {len(detected_deltas)} supplied changes for {company_name} since last benchmark.",
         "detected_deltas": detected_deltas,
-        "anomaly_score": "HIGH (8.4/10)",
-        "change_significance": "Competitor is aggressively building IP defensibility around multi-agent workflows."
+        "anomaly_score": None,
+        "change_significance": "Only supplied evidence is considered; no unsupported significance is inferred."
     }

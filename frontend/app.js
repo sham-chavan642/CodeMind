@@ -55,13 +55,13 @@ function setupKeyboardShortcuts() {
         }
 
         if (e.key === "1") {
-            setGoal('Investigate competitor ABC across patents, research publications, and market moves.');
+            setGoal('Research the latest developments in artificial intelligence.');
             showToast("Loaded Preset #1", "info");
         } else if (e.key === "2") {
-            setGoal('Find the latest announcement and patent filings from competitor ABC.');
+            setGoal('Explain the latest Python release and its major changes.');
             showToast("Loaded Preset #2", "info");
         } else if (e.key === "3") {
-            setGoal('Compare ABC and XYZ across technology patents and market positioning.');
+            setGoal('Compare React and Angular for modern web development.');
             showToast("Loaded Preset #3", "info");
         }
     });
@@ -134,6 +134,28 @@ function updateThreatStat(threatLevel) {
     if (threatLevel === "CRITICAL") threatEl.classList.add("severity-critical");
     else if (threatLevel === "HIGH") threatEl.classList.add("severity-high");
     else threatEl.classList.add("severity-normal");
+}
+
+function setResearchStatus(message, state = "") {
+    const statusEl = document.getElementById("research-status");
+    if (!statusEl) return;
+    statusEl.textContent = message;
+    statusEl.className = `research-status ${state}`.trim();
+}
+
+function showResearchError(message) {
+    const errorEl = document.getElementById("research-error");
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+    setResearchStatus("Research failed", "error");
+}
+
+function clearResearchError() {
+    const errorEl = document.getElementById("research-error");
+    if (!errorEl) return;
+    errorEl.textContent = "";
+    errorEl.hidden = true;
 }
 
 /* ==========================================================================
@@ -423,12 +445,15 @@ function startResearch(isStream = true) {
     const goalInput = document.getElementById("research-goal");
     const goal = goalInput.value.trim();
     if (!goal) {
+        showResearchError("Enter a research objective before starting.");
         showToast("Please enter a research target or objective first!", "error");
         goalInput.focus();
         return;
     }
 
     clearConsole();
+    clearResearchError();
+    setResearchStatus(isStream ? "Connecting to live research stream..." : "Research is running...", "loading");
     switchTab("trace");
     startTimer();
 
@@ -444,6 +469,7 @@ function startResearch(isStream = true) {
             stopTimer();
             runBtn.disabled = false;
             syncBtn.disabled = false;
+            setResearchStatus("Research completed", "success");
             showToast("✨ Agentic Investigation Completed!", "success");
         });
     } else {
@@ -451,6 +477,7 @@ function startResearch(isStream = true) {
             stopTimer();
             runBtn.disabled = false;
             syncBtn.disabled = false;
+            setResearchStatus("Research completed", "success");
             showToast("✨ Sync Investigation Completed!", "success");
         });
     }
@@ -476,6 +503,7 @@ function runStreamingResearch(goal, onComplete) {
                 activeStep = data.step_number;
                 stepThoughts[activeStep] = data.thought;
                 setActiveGraphNode("node-reason", `Step ${activeStep}: Reasoning`);
+                setResearchStatus(`Reasoning through step ${activeStep}...`, "loading");
                 renderStepCard(activeStep, data.thought, null, null, null);
             } else if (data.event === "tool_call") {
                 stepTools[activeStep] = data.tool_name;
@@ -486,6 +514,7 @@ function runStreamingResearch(goal, onComplete) {
                 } else {
                     setActiveGraphNode("node-tools", `Executing Tool: ${data.tool_name}`);
                 }
+                setResearchStatus(`Using ${data.tool_name}...`, "loading");
                 
                 renderStepCard(activeStep, stepThoughts[activeStep], data.tool_name, data.tool_input, null);
             } else if (data.event === "observation") {
@@ -506,6 +535,7 @@ function runStreamingResearch(goal, onComplete) {
                 eventSource.close();
                 onComplete();
             } else if (data.event === "error") {
+                showResearchError(data.message || "The research stream returned an error.");
                 showToast("Agent encountered error: " + data.message, "error");
                 eventSource.close();
                 onComplete();
@@ -517,6 +547,7 @@ function runStreamingResearch(goal, onComplete) {
 
     eventSource.onerror = (err) => {
         console.error("SSE stream error:", err);
+        showResearchError("Could not connect to the research stream. Check that the FastAPI server is running.");
         eventSource.close();
         onComplete();
     };
@@ -529,7 +560,11 @@ function runSyncResearch(goal, onComplete) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal: goal, max_iterations: 8 })
     })
-    .then(res => res.json())
+    .then(async res => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `Research request failed (${res.status}).`);
+        return data;
+    })
     .then(data => {
         currentFullState = data;
         if (data.research_steps) {
@@ -550,6 +585,7 @@ function runSyncResearch(goal, onComplete) {
         setActiveGraphNode("node-report", "Dossier Complete");
     })
     .catch(err => {
+        showResearchError(err.message || "Network error while contacting the research API.");
         showToast("Failed to execute research: " + err, "error");
     })
     .finally(() => {
@@ -566,7 +602,7 @@ function toggleContinuousMonitor() {
         fetch("/api/monitor/start", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ competitors: ["ABC", "XYZ"] })
+            body: JSON.stringify({ competitors: [document.getElementById("research-goal").value.trim()] })
         })
         .then(res => res.json())
         .then(data => {

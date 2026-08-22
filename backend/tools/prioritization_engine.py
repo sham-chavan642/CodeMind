@@ -40,18 +40,6 @@ def prioritize_intelligence(
             "recommended_action": "Conduct Freedom-To-Operate (FTO) patent review with legal IP counsel. Fast-track defensive publishing and alternative open-source architecture declarations."
         })
 
-    # 2. Product Launch & Market Threat Prioritization (P1 / P2)
-    prioritized_insights.append({
-        "priority": "P1 - IMMEDIATE MARKET MOVEMENT",
-        "threat_level": "HIGH",
-        "dimension": "Product Parity & Competitive Displacement",
-        "urgency": "Immediate (0-14 days)",
-        "title": f"Enterprise Release: {company_name} Launches AgentHub 2.0 with Real-Time Radar",
-        "evidence": "General availability announced with $50M Series B enterprise expansion backing.",
-        "impact_analysis": "Direct risk to enterprise customer retention as competitor offers automated agentic reasoning directly to strategy and intelligence departments.",
-        "recommended_action": "Equip sales team with a battlecard emphasizing our transparent pricing, lower integration overhead, and custom telemetry data connectors."
-    })
-
     # 3. Scientific R&D & Tech Breakthrough (P2 / Strategic)
     if research_papers:
         top_paper = research_papers[0]
@@ -62,8 +50,8 @@ def prioritize_intelligence(
             "urgency": "Strategic (Q2-Q3 Roadmap)",
             "title": f"Scientific Publication: {top_paper.get('title')}",
             "evidence": f"ArXiv #{top_paper.get('arxiv_id')} - Authors: {', '.join(top_paper.get('authors', []))}",
-            "impact_analysis": "Competitor's research lab has demonstrated a 43% reduction in multi-step agent reasoning errors using recursive checkpointing.",
-            "recommended_action": "Task core AI engineering team to benchmark our internal graph state checkpointing against their published methodology."
+            "impact_analysis": "Review the supplied publication evidence before drawing conclusions.",
+            "recommended_action": "Assess the source and reproduce relevant findings before acting."
         })
 
     # 4. Change Detection & Stealth Pivot (P3 / Operational)
@@ -75,8 +63,8 @@ def prioritize_intelligence(
             "urgency": "Review within 45 days",
             "title": f"Anomaly Detected: {changes.get('summary', 'Competitor pivot detected')}",
             "evidence": "; ".join(changes.get("detected_deltas", [])[:2]),
-            "impact_analysis": "Competitor is transitioning rapidly from raw data ingestion to higher-margin autonomous workflow automation.",
-            "recommended_action": "Update product roadmap to prioritize workflow automation and executive alert triggers."
+            "impact_analysis": "A change was reported by the supplied evidence.",
+            "recommended_action": "Review the underlying sources before taking action."
         })
 
     return prioritized_insights

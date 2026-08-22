@@ -1235,3 +1235,31 @@ textarea:focus {
         color: black !important;
     }
 }
+
+.research-status {
+    margin-top: 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+}
+
+.research-status.loading {
+    color: var(--accent);
+}
+
+.research-status.success {
+    color: var(--accent-green);
+}
+
+.research-status.error,
+.research-error {
+    color: var(--accent-red);
+}
+
+.research-error {
+    margin-top: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.08);
+    font-size: 0.78rem;
+}

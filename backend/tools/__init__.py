@@ -1,4 +1,4 @@
-from .web_search import web_search, scrape_webpage_content
+from .web_search import tavily_search, scrape_webpage_content, TOOL_DEFINITIONS
 from .competitor_search import competitor_profile_search, compare_competitors
 from .database_tool import (
     query_competitor_database,
@@ -12,8 +12,9 @@ from .change_detection_tool import detect_competitor_changes
 from .prioritization_engine import prioritize_intelligence
 
 __all__ = [
-    "web_search",
+    "tavily_search",
     "scrape_webpage_content",
+    "TOOL_DEFINITIONS",
     "competitor_profile_search",
     "compare_competitors",
     "query_competitor_database",

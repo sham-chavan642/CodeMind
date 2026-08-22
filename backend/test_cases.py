@@ -1,145 +1,66 @@
-"""
-Automated Test Suite for Autonomous Multi-Source Research & Competitor Intelligence Agent
-Verifies genuine agentic behavior:
-1. Test Case 1: Deep Multi-Source Autonomous Investigation (Patents, Research, News, Changes, Prioritization)
-2. Test Case 2: Announcement & IP Defensibility Tracking (Search + Patent moats)
-3. Test Case 3: Head-to-Head Comparative Benchmark (ABC vs XYZ)
-4. Test Case 4: Prioritization Engine & Strategic Countermeasures
-"""
+"""Behavioral tests for the evidence-first research agent."""
 
-import sys
-import os
-import json
-import logging
+from unittest.mock import patch
 
-# Ensure UTF-8 output encoding on Windows consoles
-if sys.platform == "win32":
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
-
-# Add project root to sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from fastapi.testclient import TestClient
 
 from backend.agent import run_research_agent
-from backend.tools.database_tool import get_all_tracked_competitors
-from backend.tools.patents_tool import search_patents
-from backend.tools.research_papers_tool import search_research_papers
-from backend.tools.change_detection_tool import detect_competitor_changes
+from backend.main import app
+from backend.research_engine import validate_findings, _source_records
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-logger = logging.getLogger("TestCases")
-
-
-def run_test_case_1():
-    print("\n" + "=" * 75)
-    print(">>> RUNNING TEST CASE 1: Deep Multi-Source Investigation (ABC)")
-    print("=" * 75)
-    
-    goal = "Investigate competitor ABC across patents, research publications, and market moves."
-    state = run_research_agent(user_goal=goal)
-    
-    print(f"Goal Received: {state['user_goal']}")
-    print(f"Total Steps Executed: {len(state['research_steps'])}")
-    print(f"Task Completed: {state['task_completed']}")
-    print(f"Patents Discovered: {len(state.get('patent_findings', []))}")
-    print(f"Research Papers Found: {len(state.get('research_papers', []))}")
-    print(f"Prioritized Insights: {len(state.get('prioritized_insights', []))}")
-    
-    print("\n--- Autonomous ReAct Decision Trace ---")
-    for step in state["research_steps"]:
-        print(f"  [Step {step['step_number']}] Action: {step['action']} | Tool: {step.get('tool_name')}")
-        print(f"    Thought: {step['thought']}")
-        if step.get("observation"):
-            snippet = str(step['observation'])[:120].replace('\n', ' ')
-            print(f"    Observation: {snippet}...")
-            
-    assert state["task_completed"] is True, "Test Case 1 failed: Task was not completed."
-    assert len(state["research_steps"]) >= 4, "Test Case 1 failed: Multi-source agent did not perform multi-tool reasoning."
-    assert len(state.get("patent_findings", [])) > 0, "Test Case 1 failed: Patent intelligence missing."
-    assert len(state.get("research_papers", [])) > 0, "Test Case 1 failed: Research paper intelligence missing."
-    assert len(state.get("prioritized_insights", [])) > 0, "Test Case 1 failed: Prioritized action items missing."
-    print("\n[SUCCESS] Test Case 1 Passed!")
+SEARCH_RESPONSE = {
+    "status": "ok",
+    "results": [
+        {"title": "Example search result", "url": "https://example.com/research", "domain": "example.com", "snippet": "Evidence returned by the search service.", "published_date": None, "score": 0.9},
+        {"title": "Duplicate result", "url": "https://example.com/research", "domain": "example.com", "snippet": "Duplicate evidence.", "published_date": None, "score": 0.8},
+    ],
+}
+SCRAPE_RESPONSE = {"status": "ok", "url": "https://example.com/research", "content": "Detailed evidence extracted from the retrieved page."}
 
 
-def run_test_case_2():
-    print("\n" + "=" * 75)
-    print(">>> RUNNING TEST CASE 2: Announcement & IP Defensibility Tracking")
-    print("=" * 75)
-    
-    goal = "Find the latest announcement and patent filings from competitor ABC."
-    state = run_research_agent(user_goal=goal)
-    
-    print(f"Goal Received: {state['user_goal']}")
-    print(f"Total Steps Executed: {len(state['research_steps'])}")
-    print(f"Task Completed: {state['task_completed']}")
-    
-    print("\n--- Autonomous ReAct Decision Trace ---")
-    for step in state["research_steps"]:
-        print(f"  [Step {step['step_number']}] Action: {step['action']} | Tool: {step.get('tool_name')}")
-        print(f"    Thought: {step['thought']}")
-            
-    assert state["task_completed"] is True, "Test Case 2 failed: Task was not completed."
-    assert "AgentHub" in state["final_answer"] or "Announcement" in state["final_answer"], "Test Case 2 failed: Missing announcement details."
-    print("\n[SUCCESS] Test Case 2 Passed!")
+def test_research_pipeline_validates_real_source_shape():
+    with patch("backend.research_engine.tavily_search", return_value=SEARCH_RESPONSE) as search, patch("backend.research_engine.scrape_webpage_content", return_value=SCRAPE_RESPONSE) as scrape:
+        state = run_research_agent("Research the latest developments in artificial intelligence.", max_iterations=3)
+    assert state["task_completed"] is True
+    assert search.called
+    assert scrape.called
+    assert state["verified_findings"]
+    assert state["final_answer"].strip()
+    assert len(state["source_records"]) == 1
+    for source in state["source_records"]:
+        assert source["url"].startswith(("http://", "https://"))
+        assert source["title"]
+        assert source["domain"]
+        assert source["content"]
+    for finding in state["verified_findings"]:
+        assert finding["claim"]
+        assert finding["evidence"]
+        assert finding["source_url"] in state["retrieved_urls"]
 
 
-def run_test_case_3():
-    print("\n" + "=" * 75)
-    print(">>> RUNNING TEST CASE 3: Head-to-Head Comparative Benchmark (ABC vs XYZ)")
-    print("=" * 75)
-    
-    goal = "Compare ABC and XYZ across technology patents and market positioning."
-    state = run_research_agent(user_goal=goal)
-    
-    print(f"Goal Received: {state['user_goal']}")
-    print(f"Total Steps Executed: {len(state['research_steps'])}")
-    print(f"Task Completed: {state['task_completed']}")
-    
-    print("\n--- Autonomous ReAct Decision Trace ---")
-    for step in state["research_steps"]:
-        print(f"  [Step {step['step_number']}] Action: {step['action']} | Tool: {step.get('tool_name')}")
-        print(f"    Thought: {step['thought']}")
-            
-    assert state["task_completed"] is True, "Test Case 3 failed: Task was not completed."
-    assert "ABC" in state["final_answer"] and "XYZ" in state["final_answer"], "Test Case 3 failed: Missing comparative analysis for both entities."
-    print("\n[SUCCESS] Test Case 3 Passed!")
+def test_unsupported_finding_is_rejected():
+    records = _source_records([SEARCH_RESPONSE["results"][0]])
+    findings = [
+        {"claim": "unsupported", "evidence": "", "source_title": "", "source_url": "https://not-retrieved.test"},
+        {"claim": "supported", "evidence": "evidence", "source_title": "Retrieved", "source_domain": records[0]["domain"], "source_url": records[0]["url"]},
+    ]
+    valid = validate_findings(findings, [records[0]["url"]])
+    assert len(valid) == 1
+    assert valid[0]["claim"] == "supported"
 
 
-def run_test_case_4():
-    print("\n" + "=" * 75)
-    print(">>> RUNNING TEST CASE 4: Change Detection & Prioritization Engine")
-    print("=" * 75)
-    
-    changes = detect_competitor_changes("ABC", {"recent_announcements": ["New agent workflow release"]})
-    print(f"Change Detection Output: {changes.get('summary')}")
-    print(f"Anomaly Score: {changes.get('anomaly_score')}")
-    assert changes.get("has_changes") is not None, "Change detection failed."
-    print("\n[SUCCESS] Test Case 4 Passed!")
-
-
-if __name__ == "__main__":
-    print("\n" + "#" * 75)
-    print("# AUTONOMOUS INTELLIGENCE AGENT - FULL VERIFICATION SUITE")
-    print("#" * 75)
-    
-    try:
-        run_test_case_1()
-        run_test_case_2()
-        run_test_case_3()
-        run_test_case_4()
-        
-        print("\n" + "=" * 75)
-        print("[SUCCESS] ALL 4 MULTI-SOURCE INTELLIGENCE TESTS PASSED SUCCESSFULLY!")
-        print("=" * 75)
-        
-        tracked = get_all_tracked_competitors()
-        print(f"\n[Database Status] Total tracked competitors in historical database: {len(tracked)}")
-        for t in tracked:
-            print(f" - {t['company_name']} (Snapshots: {t['snapshots']}, Last Updated: {t['last_updated']})")
-            
-    except AssertionError as e:
-        print(f"\n[FAILED] Test Assertion Failed: {e}")
-        sys.exit(1)
-    except Exception as e:
-        print(f"\n[FAILED] Unexpected Exception: {e}")
-        sys.exit(1)
+def test_api_contract_and_validation():
+    with TestClient(app) as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json()["status"] == "healthy"
+        with patch("backend.research_engine.tavily_search", return_value=SEARCH_RESPONSE), patch("backend.research_engine.scrape_webpage_content", return_value=SCRAPE_RESPONSE):
+            response = client.post("/api/research/run", json={"goal": "Research current technology developments.", "max_iterations": 1})
+        assert response.status_code == 200
+        payload = response.json()
+        for field in ("final_answer", "research_steps", "observations", "verified_findings", "retrieved_urls", "search_queries"):
+            assert field in payload
+        assert payload["verified_findings"]
+        assert client.post("/api/research/run", json={"goal": ""}).status_code == 400
+        assert client.post("/api/research/run", json={"goal": "valid", "max_iterations": 0}).status_code == 400
+        assert client.post("/api/research/run", json={}).status_code == 422
