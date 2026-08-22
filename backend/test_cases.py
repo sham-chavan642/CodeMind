@@ -49,6 +49,18 @@ def test_unsupported_finding_is_rejected():
     assert valid[0]["claim"] == "supported"
 
 
+def test_research_uses_collaborating_specialist_agents():
+    with patch("backend.research_engine.tavily_search", return_value=SEARCH_RESPONSE), patch(
+        "backend.research_engine.scrape_webpage_content", return_value=SCRAPE_RESPONSE
+    ):
+        state = run_research_agent("Research the latest developments in artificial intelligence.", max_iterations=1)
+
+    agents = {step["agent"] for step in state["research_steps"]}
+    assert "research_scout" in agents
+    assert "evidence_verifier" in agents
+    assert any(observation["agent"] == "evidence_verifier" for observation in state["observations"])
+
+
 def test_api_contract_and_validation():
     with TestClient(app) as client:
         health = client.get("/api/health")

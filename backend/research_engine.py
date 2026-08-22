@@ -196,6 +196,45 @@ def render_report(question: str, intent: Dict[str, Any], findings: List[Dict[str
     return "\n".join(lines)
 
 
+class ResearchScoutAgent:
+    """Find and rank candidate sources for the downstream verifier."""
+
+    name = "research_scout"
+
+    def discover(self, queries: List[str], intent: Dict[str, Any], max_iterations: int,
+                 step: Any, observations: List[Dict[str, Any]]) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        all_results: List[Dict[str, Any]] = []
+        for query in queries[:max(1, min(max_iterations, len(queries)))]:
+            result = tavily_search(query, max_results=5)
+            step(f"Searching the live web for an intent-specific query: {query}", "tavily_search",
+                 {"query": query, "max_results": 5}, result, self.name)
+            observations.append({"tool": "tavily_search", "agent": self.name, "input": {"query": query}, "result": result})
+            if result.get("status") == "error":
+                return [], [{"error": result.get("error", "Search service error.")}]
+            all_results.extend(result.get("results", []))
+        records = _source_records(all_results)
+        return records, _select_sources(records, intent)
+
+
+class EvidenceVerifierAgent:
+    """Extract evidence from selected sources and reject unsupported claims."""
+
+    name = "evidence_verifier"
+
+    def verify(self, records: List[Dict[str, Any]], selected: List[Dict[str, Any]], question: str,
+               intent: Dict[str, Any], step: Any, observations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        for record in selected:
+            scraped = scrape_webpage_content(record["url"], max_chars=5000)
+            step("A retrieved source is relevant enough for detailed evidence extraction.",
+                 "scrape_webpage_content", {"url": record["url"], "max_chars": 5000}, scraped, self.name)
+            observations.append({"tool": "scrape_webpage_content", "agent": self.name,
+                                 "input": {"url": record["url"]}, "result": scraped})
+            if scraped.get("status") == "ok" and scraped.get("content"):
+                record["content"] = scraped["content"]
+                record["scraped"] = True
+        return validate_findings(verify_sources(selected, question, intent), [record["url"] for record in records])
+
+
 def run_generic_research(question: str, max_iterations: int = 8,
                          event_sink: Optional[Any] = None) -> Dict[str, Any]:
     intent = classify_question(question)
@@ -209,8 +248,11 @@ def run_generic_research(question: str, max_iterations: int = 8,
         if event_sink:
             event_sink(event)
 
+    scout = ResearchScoutAgent()
+    verifier = EvidenceVerifierAgent()
+
     def step(thought: str, tool_name: Optional[str] = None, tool_input: Optional[Dict[str, Any]] = None,
-             result: Any = None) -> None:
+             result: Any = None, agent: Optional[str] = None) -> None:
         entry = {
             "step_number": len(steps) + 1,
             "thought": thought,
@@ -219,21 +261,21 @@ def run_generic_research(question: str, max_iterations: int = 8,
             "tool_input": tool_input,
             "observation": result,
             "status": "observed" if tool_name else "completed",
+            "agent": agent,
         }
         steps.append(entry)
-        emit({"event": "reasoning", "step_number": entry["step_number"], "thought": thought, "action": entry["action"]})
+        emit({"event": "reasoning", "step_number": entry["step_number"], "thought": thought, "action": entry["action"], "agent": agent})
         if tool_name:
             emit({"event": "tool_call", "step_number": entry["step_number"], "tool_name": tool_name, "tool_input": tool_input})
             emit({"event": "observation", "step_number": entry["step_number"], "tool_name": tool_name, "observation": result})
 
-    all_results: List[Dict[str, Any]] = []
     search_error = None
     direct_url = re.search(r"https?://[^\s)]+", question)
     if direct_url:
         direct_url_value = direct_url.group(0).rstrip(".,;")
         scraped = scrape_webpage_content(direct_url_value, max_chars=5000)
-        step("The question contains a direct URL, so I will extract evidence from that page without an unrelated search.", "scrape_webpage_content", {"url": direct_url_value, "max_chars": 5000}, scraped)
-        observations.append({"tool": "scrape_webpage_content", "input": {"url": direct_url_value}, "result": scraped})
+        step("The question contains a direct URL, so I will extract evidence from that page without an unrelated search.", "scrape_webpage_content", {"url": direct_url_value, "max_chars": 5000}, scraped, verifier.name)
+        observations.append({"tool": "scrape_webpage_content", "agent": verifier.name, "input": {"url": direct_url_value}, "result": scraped})
         records = [{
             "title": direct_url_value,
             "url": direct_url_value,
@@ -248,28 +290,18 @@ def run_generic_research(question: str, max_iterations: int = 8,
             search_error = scraped.get("error", "Webpage scraping failed.")
         selected = records
     else:
-        for query in queries[:max(1, min(max_iterations, len(queries)))]:
-            result = tavily_search(query, max_results=5)
-            step(f"Searching the live web for an intent-specific query: {query}", "tavily_search", {"query": query, "max_results": 5}, result)
-            observations.append({"tool": "tavily_search", "input": {"query": query}, "result": result})
-            if result.get("status") == "error":
-                search_error = result.get("error", "Search service error.")
-                break
-            all_results.extend(result.get("results", []))
-        records = _source_records(all_results)
-        selected = _select_sources(records, intent)
+        records, selected = scout.discover(queries, intent, max_iterations, step, observations)
+        if not records and selected and selected[0].get("error"):
+            search_error = selected[0]["error"]
+            selected = []
 
     logger.info("SEARCH RESULTS FOUND: %d; SOURCES SELECTED: %d", len(records), len(selected))
-    for record in selected if not direct_url else []:
-        scraped = scrape_webpage_content(record["url"], max_chars=5000)
-        step("A retrieved source is relevant enough for detailed evidence extraction.", "scrape_webpage_content", {"url": record["url"], "max_chars": 5000}, scraped)
-        observations.append({"tool": "scrape_webpage_content", "input": {"url": record["url"]}, "result": scraped})
-        if scraped.get("status") == "ok" and scraped.get("content"):
-            record["content"] = scraped["content"]
-            record["scraped"] = True
+    if not direct_url and selected:
+        findings = verifier.verify(records, selected, question, intent, step, observations)
+    else:
+        findings = validate_findings(verify_sources(selected, question, intent), [record["url"] for record in records])
 
     retrieved_urls = [record["url"] for record in records]
-    findings = validate_findings(verify_sources(selected, question, intent), retrieved_urls)
     logger.info("VERIFIED FINDINGS: %d", len(findings))
     report = render_report(question, intent, findings, search_error, len(selected))
     logger.info("FINAL REPORT GENERATED")

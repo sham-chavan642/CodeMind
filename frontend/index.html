@@ -37,29 +37,28 @@
 
             <div class="header-left">
 
-                <div class="logo-icon">🤖</div>
+                <div class="logo-icon" aria-label="AI intelligence core"><span class="logo-core">✦</span></div>
 
                 <div class="header-title-block">
 
                     <div class="title-row">
 
-                        <h1>
-                            Research & Competitor Intelligence Agent
-                        </h1>
+                        <h1>RESEARCH INTELLIGENCE</h1>
 
                         <span class="badge hackathon-badge">
-                            AGENTX24
+                            LIVE
                         </span>
 
                         <span class="badge version-badge">
-                            v2.0 Autonomous
+                            AI POWERED
                         </span>
+
+                        <span class="badge realtime-badge">REAL-TIME</span>
 
                     </div>
 
                     <p class="subtitle">
-                        Multi-Source Gathering: Patents, ArXiv Research,
-                        Competitors & Live News with Real-time Threat Prioritization
+                        Autonomous Multi-Source Research Agent
                     </p>
 
                 </div>
@@ -72,7 +71,7 @@
                 <div class="theme-selector-wrapper">
 
                     <label for="theme-select" class="theme-label">
-                        🎨 Theme:
+                        ◈ Theme
                     </label>
 
                     <select
@@ -107,7 +106,7 @@
                     <span class="pulse-dot"></span>
 
                     <span id="api-status">
-                        API Connected
+                        <span class="status-pip"></span> <span id="api-status">CHECKING</span>
                     </span>
                 </div>
 
@@ -255,15 +254,15 @@
 
             <div class="graph-flow-header">
 
-                <span class="graph-title">
-                    🔄 Autonomous Agent State Flow
+                    <span class="graph-title">
+                    ◉ AI RESEARCH PIPELINE
                 </span>
 
                 <span
                     id="graph-active-step"
                     class="graph-current-phase"
                 >
-                    Phase: Standby
+                    PHASE: STANDBY
                 </span>
 
             </div>
@@ -281,7 +280,7 @@
                     </span>
 
                     <span class="node-text">
-                        Goal Formulation
+                        <span>GOAL</span><small>Formulate target</small><b>IDLE</b>
                     </span>
                 </div>
 
@@ -301,7 +300,7 @@
                     </span>
 
                     <span class="node-text">
-                        Strategic ReAct Reasoning
+                        <span>REASONING</span><small>Plan investigation</small><b>IDLE</b>
                     </span>
                 </div>
 
@@ -321,7 +320,7 @@
                     </span>
 
                     <span class="node-text">
-                        Multi-Tool Execution
+                        <span>TOOLS</span><small>Gather evidence</small><b>IDLE</b>
                     </span>
                 </div>
 
@@ -341,7 +340,7 @@
                     </span>
 
                     <span class="node-text">
-                        Observation Capture
+                        <span>OBSERVE</span><small>Capture telemetry</small><b>IDLE</b>
                     </span>
                 </div>
 
@@ -361,7 +360,7 @@
                     </span>
 
                     <span class="node-text">
-                        Change Detection
+                        <span>DETECT</span><small>Compare deltas</small><b>IDLE</b>
                     </span>
                 </div>
 
@@ -381,7 +380,7 @@
                     </span>
 
                     <span class="node-text">
-                        Action Prioritization
+                        <span>PRIORITIZE</span><small>Rank impact</small><b>IDLE</b>
                     </span>
                 </div>
 
@@ -401,7 +400,7 @@
                     </span>
 
                     <span class="node-text">
-                        Executive Dossier
+                        <span>REPORT</span><small>Synthesize output</small><b>IDLE</b>
                     </span>
                 </div>
 
@@ -423,9 +422,7 @@
 
                 <div class="panel-header">
 
-                    <h2>
-                        🎯 Strategic Investigation Target
-                    </h2>
+                        <h2>Research Controls</h2>
 
                 </div>
 
@@ -434,14 +431,16 @@
                 <div class="input-group">
 
                     <label for="research-goal">
-                        Investigation Objective & Competitor Query
+                        ASK THE INTELLIGENCE ENGINE
                     </label>
 
                     <textarea
                         id="research-goal"
-                        placeholder="e.g. Research the latest developments in artificial intelligence."
+                        placeholder="Ask anything... e.g. What are the latest AI developments in 2026?"
                         rows="3"
                     ></textarea>
+
+                    <div class="input-meta"><span>Turn any question into evidence-backed intelligence.</span><span id="goal-counter">0 / 2000</span></div>
 
                 </div>
 
@@ -452,7 +451,7 @@
                     <div class="presets-header">
 
                         <label>
-                            Demo Investigation Presets:
+                            QUICK INVESTIGATIONS
                         </label>
 
                         <span class="shortcut-tip">
@@ -526,7 +525,7 @@
                             ⚡
                         </span>
 
-                        Run Autonomous Agent (Live SSE Stream)
+                            START INTELLIGENCE
 
                     </button>
 
@@ -541,14 +540,14 @@
                             🚀
                         </span>
 
-                        Fast Sync Execution
+                            RUN SYNC
 
                     </button>
 
                 </div>
 
                 <div id="research-status" class="research-status" role="status" aria-live="polite">
-                    Ready for a research objective.
+                    Ready for an intelligence objective.
                 </div>
                 <div id="research-error" class="research-error" role="alert" hidden></div>
 

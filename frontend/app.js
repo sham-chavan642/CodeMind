@@ -12,7 +12,30 @@ document.addEventListener("DOMContentLoaded", () => {
     checkHealth();
     checkMonitorStatus();
     setupKeyboardShortcuts();
+    setupCommandCenter();
 });
+
+function setupCommandCenter() {
+    const goalInput = document.getElementById("research-goal");
+    const counter = document.getElementById("goal-counter");
+    if (!goalInput || !counter) return;
+    const updateCounter = () => {
+        counter.textContent = `${goalInput.value.length} / 2000`;
+    };
+    goalInput.maxLength = 2000;
+    goalInput.addEventListener("input", updateCounter);
+    updateCounter();
+    document.querySelectorAll(".btn").forEach(button => {
+        button.addEventListener("click", event => {
+            const ripple = document.createElement("span");
+            ripple.className = "button-ripple";
+            ripple.style.left = `${event.offsetX}px`;
+            ripple.style.top = `${event.offsetY}px`;
+            button.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 500);
+        });
+    });
+}
 
 /* ==========================================================================
    1. DYNAMIC THEME ENGINE
@@ -90,18 +113,23 @@ function showToast(message, type = "info") {
 function resetGraphNodes() {
     document.querySelectorAll(".graph-node").forEach(n => {
         n.classList.remove("active", "completed");
+        const status = n.querySelector("b");
+        if (status) status.textContent = "IDLE";
     });
     document.getElementById("graph-active-step").textContent = "Phase: Standby";
 }
 
 function setActiveGraphNode(nodeId, phaseName) {
     document.querySelectorAll(".graph-node").forEach(n => {
+        const status = n.querySelector("b");
         if (n.id === nodeId) {
             n.classList.add("active");
             n.classList.remove("completed");
+            if (status) status.textContent = "ACTIVE";
         } else if (n.classList.contains("active")) {
             n.classList.remove("active");
             n.classList.add("completed");
+            if (status) status.textContent = "COMPLETED";
         }
     });
     if (phaseName) {
@@ -165,17 +193,38 @@ function checkHealth() {
     fetch("/api/health")
         .then(res => res.json())
         .then(data => {
-            document.getElementById("api-status").textContent = "API Ready";
+            const status = document.getElementById("api-status");
+            status.textContent = data.status === "healthy" ? "CONNECTED" : "OFFLINE";
+            status.parentElement.classList.toggle("offline", data.status !== "healthy");
         })
         .catch(err => {
             const statusEl = document.getElementById("api-status");
-            statusEl.textContent = "Offline";
-            statusEl.parentElement.style.color = "var(--accent-red)";
+            statusEl.textContent = "OFFLINE";
+            statusEl.parentElement.classList.add("offline");
         });
+}
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>'"]/g, character => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", "\"": "&quot;"
+    }[character]));
+}
+
+function sourceLink(url, label = "OPEN SOURCE") {
+    if (!url || !/^https?:\/\//i.test(url)) return "";
+    return `<a class="source-link" href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(label)} ↗</a>`;
+}
+
+function confidenceBadge(confidence) {
+    if (!confidence) return "";
+    const normalized = String(confidence).toLowerCase();
+    const label = normalized === "high" ? "HIGH CONFIDENCE" : normalized === "medium" ? "MEDIUM CONFIDENCE" : normalized.toUpperCase();
+    return `<span class="source-quality quality-${normalized}">${escapeHTML(label)}</span>`;
 }
 
 function setGoal(presetGoal) {
     document.getElementById("research-goal").value = presetGoal;
+    document.getElementById("research-goal").dispatchEvent(new Event("input"));
 }
 
 function switchTab(tabName) {
@@ -270,7 +319,8 @@ function renderStepCard(stepNumber, thought, toolName, toolInput, observation) {
     let toolBadge = toolName ? `<span class="step-tool">Tool: ${toolName}</span>` : `<span class="step-tool" style="color:var(--accent-green); border-color:rgba(16,185,129,0.3)">Status: Complete</span>`;
 
     let inputFormatted = toolInput ? `<div class="step-row"><span class="step-label action">Input</span><div class="step-box">${JSON.stringify(toolInput, null, 2)}</div></div>` : "";
-    let obsFormatted = observation ? `<div class="step-row"><span class="step-label observe">Observation</span><div class="step-box">${typeof observation === 'object' ? JSON.stringify(observation, null, 2) : observation}</div></div>` : "";
+    let obsFormatted = observation ? `<div class="step-row"><span class="step-label observe">Evidence Status</span><div class="step-box">Evidence captured from the connected source.</div></div>` : "";
+    const safeStatus = toolName ? `Executing ${escapeHTML(toolName)} and collecting evidence.` : "Planning the next research action.";
 
     card.innerHTML = `
         <div class="step-header">
@@ -282,8 +332,8 @@ function renderStepCard(stepNumber, thought, toolName, toolInput, observation) {
         </div>
         <div class="step-body">
             <div class="step-row">
-                <span class="step-label reason">Reason / Strategy Formulation</span>
-                <div class="step-content">${thought || "Evaluating research objectives..."}</div>
+                <span class="step-label reason">Execution Status</span>
+                <div class="step-content">${safeStatus}</div>
             </div>
             ${inputFormatted}
             ${obsFormatted}
@@ -355,14 +405,15 @@ function renderPatents(patents) {
         card.className = "patent-card";
         card.setAttribute("data-search", `${p.title} ${p.patent_number} ${p.abstract}`.toLowerCase());
         card.innerHTML = `
-            <div class="patent-title">${p.title}</div>
+            <div class="patent-title">${escapeHTML(p.title)}</div>
             <div class="patent-meta">
-                <span>Patent #${p.patent_number}</span>
-                <span>Filed: ${p.filing_date}</span>
-                <span>Status: ${p.status}</span>
+                <span>Patent #${escapeHTML(p.patent_number)}</span>
+                <span>Filed: ${escapeHTML(p.filing_date)}</span>
+                <span>Status: ${escapeHTML(p.status)}</span>
             </div>
-            <div class="patent-abstract">${p.abstract}</div>
-            <div class="moat-badge">🛡️ IP Moat: ${p.technological_moat}</div>
+            <div class="patent-abstract">${escapeHTML(p.abstract)}</div>
+            <div class="moat-badge">IP Moat: ${escapeHTML(p.technological_moat)}</div>
+            ${sourceLink(p.url || p.source_url)}
         `;
         container.appendChild(card);
     });
@@ -388,15 +439,15 @@ function renderResearchPapers(papers) {
         card.setAttribute("data-search", `${p.title} ${p.arxiv_id} ${p.summary}`.toLowerCase());
         const authors = Array.isArray(p.authors) ? p.authors.join(", ") : p.authors;
         card.innerHTML = `
-            <div class="research-title">${p.title}</div>
+            <div class="research-title">${escapeHTML(p.title)}</div>
             <div class="research-meta">
-                <span>ArXiv #${p.arxiv_id}</span>
-                <span>Published: ${p.published}</span>
-                <span>Authors: ${authors}</span>
+                <span>ArXiv #${escapeHTML(p.arxiv_id)}</span>
+                <span>Published: ${escapeHTML(p.published)}</span>
+                <span>Authors: ${escapeHTML(authors)}</span>
             </div>
-            <div class="research-summary">${p.summary}</div>
-            <div style="font-size:0.75rem; color:var(--accent)">
-                🔬 Focus Area: <strong>${p.impact_area || "AI Architecture"}</strong>
+            <div class="research-summary">${escapeHTML(p.summary)}</div>
+            <div class="research-meta">
+                Focus Area: <strong>${escapeHTML(p.impact_area || "")}</strong> ${sourceLink(p.pdf_url || p.url)}
             </div>
         `;
         container.appendChild(card);
@@ -464,22 +515,20 @@ function startResearch(isStream = true) {
     runBtn.disabled = true;
     syncBtn.disabled = true;
 
-    if (isStream) {
-        runStreamingResearch(goal, () => {
-            stopTimer();
-            runBtn.disabled = false;
-            syncBtn.disabled = false;
+    const finishResearch = (succeeded = true) => {
+        stopTimer();
+        runBtn.disabled = false;
+        syncBtn.disabled = false;
+        if (succeeded) {
             setResearchStatus("Research completed", "success");
             showToast("✨ Agentic Investigation Completed!", "success");
-        });
+        }
+    };
+
+    if (isStream) {
+        runStreamingResearch(goal, finishResearch);
     } else {
-        runSyncResearch(goal, () => {
-            stopTimer();
-            runBtn.disabled = false;
-            syncBtn.disabled = false;
-            setResearchStatus("Research completed", "success");
-            showToast("✨ Sync Investigation Completed!", "success");
-        });
+        runSyncResearch(goal, finishResearch);
     }
 }
 
@@ -493,6 +542,7 @@ function runStreamingResearch(goal, onComplete) {
     let stepThoughts = {};
     let stepTools = {};
     let stepInputs = {};
+    let streamFailed = false;
 
     eventSource.onmessage = (event) => {
         try {
@@ -519,8 +569,17 @@ function runStreamingResearch(goal, onComplete) {
                 renderStepCard(activeStep, stepThoughts[activeStep], data.tool_name, data.tool_input, null);
             } else if (data.event === "observation") {
                 setActiveGraphNode("node-observe", "Capturing Telemetry");
+                if (data.observation && (data.observation.status === "error" || data.observation.error)) {
+                    streamFailed = true;
+                    showResearchError(data.observation.error || "A research source returned an error.");
+                }
                 renderStepCard(activeStep, stepThoughts[activeStep], stepTools[activeStep], stepInputs[activeStep], data.observation);
             } else if (data.event === "final_answer") {
+                if (streamFailed) {
+                    eventSource.close();
+                    onComplete(false);
+                    return;
+                }
                 setActiveGraphNode("node-prioritize", "Prioritizing Actions");
                 currentFullState = data;
                 renderFinalReport(data.final_answer);
@@ -538,7 +597,7 @@ function runStreamingResearch(goal, onComplete) {
                 showResearchError(data.message || "The research stream returned an error.");
                 showToast("Agent encountered error: " + data.message, "error");
                 eventSource.close();
-                onComplete();
+                onComplete(false);
             }
         } catch (e) {
             console.error("Error parsing stream message:", e);
@@ -549,7 +608,7 @@ function runStreamingResearch(goal, onComplete) {
         console.error("SSE stream error:", err);
         showResearchError("Could not connect to the research stream. Check that the FastAPI server is running.");
         eventSource.close();
-        onComplete();
+        onComplete(false);
     };
 }
 
@@ -566,6 +625,15 @@ function runSyncResearch(goal, onComplete) {
         return data;
     })
     .then(data => {
+        const hasSourceError = (data.research_steps || []).some(step =>
+            step.observation && (step.observation.status === "error" || step.observation.error)
+        );
+        if (hasSourceError) {
+            const failedObservation = data.research_steps.find(step => step.observation && (step.observation.status === "error" || step.observation.error));
+            showResearchError(failedObservation.observation.error || "A research source returned an error.");
+            onComplete(false);
+            return;
+        }
         currentFullState = data;
         if (data.research_steps) {
             data.research_steps.forEach(step => {
@@ -583,13 +651,11 @@ function runSyncResearch(goal, onComplete) {
         if (data.patent_findings) renderPatents(data.patent_findings);
         if (data.research_papers) renderResearchPapers(data.research_papers);
         setActiveGraphNode("node-report", "Dossier Complete");
+        onComplete();
     })
     .catch(err => {
         showResearchError(err.message || "Network error while contacting the research API.");
         showToast("Failed to execute research: " + err, "error");
-    })
-    .finally(() => {
-        onComplete();
     });
 }
 

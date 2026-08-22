@@ -1,14 +1,19 @@
 import os
 import json
 import logging
+from io import BytesIO
+from pathlib import Path
 from typing import List, Dict, Any, Optional
 import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
+from pypdf import PdfReader
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
-load_dotenv()
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
+logger.info("TAVILY_API_KEY configured: %s", bool(os.getenv("TAVILY_API_KEY")))
 
 TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 
@@ -102,9 +107,19 @@ def scrape_webpage_content(url: str, max_chars: int = 1500) -> Dict[str, Any]:
     if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
         return {"status": "error", "url": url, "content": "", "error": "URL must start with http:// or https://."}
     try:
-        headers = {"User-Agent": "ResearchAgent/2.0 (+https://tavily.com)"}
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+            "Accept": "application/pdf,text/html,application/xhtml+xml,*/*;q=0.8",
+            "Referer": "https://www.bseindia.com/",
+        }
         resp = requests.get(url, headers=headers, timeout=float(os.getenv("SCRAPER_TIMEOUT_SECONDS", "10")))
         resp.raise_for_status()
+        if "application/pdf" in resp.headers.get("content-type", "").lower() or url.lower().endswith(".pdf"):
+            reader = PdfReader(BytesIO(resp.content))
+            text = " ".join(page.extract_text() or "" for page in reader.pages).strip()
+            if not text:
+                return {"status": "error", "url": url, "content": "", "error": "PDF contained no readable text."}
+            return {"status": "ok", "url": url, "content": text[:max_chars]}
         soup = BeautifulSoup(resp.text, "html.parser")
         for element in soup(["script", "style", "nav", "footer"]):
             element.extract()
