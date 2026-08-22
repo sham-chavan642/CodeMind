@@ -392,6 +392,17 @@ python backend/test_cases.py
 
 ---
 
+11) Screenshots
+
+<img width="1600" height="900" alt="WhatsApp Image 2026-08-22 at 12 51 59 PM" src="https://github.com/user-attachments/assets/80620b8e-da37-4b00-8076-f28a067def60" />
+<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/9d780cd8-6d06-4ee3-afdb-f1a4e2ebd8af" />
+<img width="1600" height="900" alt="WhatsApp Image 2026-08-22 at 12 49 56 PM" src="https://github.com/user-attachments/assets/8f0cbc27-ef36-4b23-a4a0-f32318e8caec" />
+
+<img width="1600" height="840" alt="image" src="https://github.com/user-attachments/assets/192c10a1-c137-4367-b8f6-796c3f0e3ce6" />
+
+    <img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/78c8369b-cf46-4e81-80c4-f9147b7a49ee" />
+
+
 ## 👥 Team
 
 **Hackathon:** AGENTX24 — 24-Hour Hackathon  
