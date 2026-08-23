@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#03172d" />
+  <title>Velora AI — Live Research Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+  <div class="ambient ambient-c"></div>
+  <div class="grid-noise"></div>
+
+  <header class="topbar">
+    <div class="brand" onclick="window.scrollTo({top:0,behavior:'smooth'})">
+      <div class="brand-orb-mini"><span></span></div>
+      <div><strong>Velora AI</strong><small>Research Intelligence</small></div>
+    </div>
+    <div class="top-actions">
+      <button class="ghost-btn" id="historyBtn">History</button>
+      <button class="ghost-btn" id="howBtn">How it works</button>
+      <button class="ghost-btn" id="loginBtn">Log in</button>
+      <button class="primary-btn compact" id="signupBtn">Sign up</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="home">
+      <div class="hero-orb-wrap" aria-label="Velora AI animated core">
+        <div class="orb-ring ring-one"></div>
+        <div class="orb-ring ring-two"></div>
+        <div class="orb-ring ring-three"></div>
+        <div class="core-orb">
+          <div class="orb-glow"></div>
+          <div class="orb-ribbon ribbon-one"></div>
+          <div class="orb-ribbon ribbon-two"></div>
+          <div class="orb-ribbon ribbon-three"></div>
+          <div class="orb-stars"></div>
+        </div>
+      </div>
+      <div class="eyebrow"><span class="live-dot"></span> LIVE WEB RESEARCH · EVIDENCE FIRST</div>
+      <h1>Ask anything. <span>Know more.</span></h1>
+      <p class="hero-copy">Velora searches the live web, verifies evidence, reasons across sources, and gives you a clear answer with citations.</p>
+
+      <div class="search-shell" id="searchShell">
+        <textarea id="question" rows="1" maxlength="3000" placeholder="Ask anything… e.g. What are the latest AI trends in India?"></textarea>
+        <div class="search-footer">
+          <div class="search-tools">
+            <button class="tool-chip" type="button" id="attachBtn">＋ Attach</button>
+            <button class="tool-chip" type="button" id="deepBtn">✦ Deep research</button>
+          </div>
+          <div class="search-actions">
+            <span id="charCount">0 / 3000</span>
+            <button class="send-btn" id="researchBtn" aria-label="Search">
+              <span class="send-arrow">➜</span><span class="spinner hidden"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="suggestions" id="suggestedQueries">
+        <button data-q="What are the latest AI trends in India in 2026?">AI trends in India</button>
+        <button data-q="Compare React and Next.js for a production web app">React vs Next.js</button>
+        <button data-q="What is the current gold price in India and what is driving it?">Gold price & drivers</button>
+        <button data-q="How does the latest OpenAI model stack compare for research agents?">AI model comparison</button>
+      </div>
+    </section>
+
+    <section class="research-stage hidden" id="researchStage">
+      <div class="stage-head">
+        <div><span class="eyebrow small">LIVE INVESTIGATION</span><h2 id="stageTitle">Researching your question</h2></div>
+        <div class="stage-meta"><span class="pulse-dot"></span><span id="stageStatus">Connecting…</span><span id="stageTimer">00:00</span></div>
+      </div>
+      <div class="agent-track" id="agentTrack"></div>
+    </section>
+
+    <section class="answer-layout hidden" id="answerLayout">
+      <article class="answer-card">
+        <div class="answer-topline">
+          <div class="answer-badge"><span class="verified-check">✓</span> Evidence-backed answer</div>
+          <div class="answer-actions"><button id="copyBtn">Copy</button><button id="saveBtn">Save</button></div>
+        </div>
+        <div class="question-echo" id="questionEcho"></div>
+        <div class="answer-body" id="answerBody"></div>
+        <div class="confidence-row">
+          <div><span>Evidence confidence</span><strong id="confidenceValue">—</strong></div>
+          <div class="confidence-bar"><i id="confidenceBar"></i></div>
+          <small id="confidenceNote">Based on verified source coverage.</small>
+        </div>
+      </article>
+
+      <aside class="sources-card">
+        <div class="side-title"><div><span class="eyebrow small">SOURCES</span><h3>What Velora checked</h3></div><span class="source-count" id="sourceCount">0</span></div>
+        <div id="sourcesList" class="sources-list"></div>
+      </aside>
+    </section>
+
+    <section class="insight-grid hidden" id="insightGrid">
+      <article class="info-card"><span class="card-kicker">KEY FINDINGS</span><div id="findingsList"></div></article>
+      <article class="info-card"><span class="card-kicker">AI INSIGHTS</span><div id="insightsList"></div></article>
+      <article class="info-card"><span class="card-kicker">NEXT STEPS</span><div id="recommendationsList"></div></article>
+    </section>
+
+    <section class="dashboard hidden" id="businessDashboard">
+      <div class="dashboard-head"><div><span class="eyebrow small">BUSINESS INTELLIGENCE</span><h2>Decision dashboard</h2></div><span id="decisionBadge" class="decision-badge">—</span></div>
+      <div class="dashboard-grid">
+        <article class="metric-card"><span>Opportunity</span><strong id="opportunityScore">—</strong><small id="scoreSummary">—</small></article>
+        <article class="metric-card"><span>Pricing</span><strong id="pricingRec">—</strong><small id="pricingMeta">—</small></article>
+        <article class="metric-card wide"><span>Market signal</span><canvas id="marketChart" height="120"></canvas></article>
+        <article class="swot-card"><span>SWOT</span><div class="swot-grid"><div><b>Strength</b><p id="swotStrength">—</p></div><div><b>Weakness</b><p id="swotWeakness">—</p></div><div><b>Opportunity</b><p id="swotOpportunity">—</p></div><div><b>Threat</b><p id="swotThreat">—</p></div></div></article>
+      </div>
+    </section>
+
+    <section class="how-section" id="howItWorks">
+      <div class="section-heading"><span class="eyebrow">HOW VELORA WORKS</span><h2>From question to verified answer.</h2><p>Built as a multi-agent research system instead of a simple chatbot.</p></div>
+      <div class="how-grid">
+        <article><span>01</span><div class="how-icon">◈</div><h3>Understand</h3><p>Identifies intent, entities, location, comparison needs and whether current web data is required.</p></article>
+        <article><span>02</span><div class="how-icon">⌕</div><h3>Search live web</h3><p>Queries current web sources through Tavily and collects independent evidence instead of relying on stale memory.</p></article>
+        <article><span>03</span><div class="how-icon">◉</div><h3>Verify</h3><p>Opens selected sources, extracts readable evidence, removes noisy pages and keeps provenance for every finding.</p></article>
+        <article><span>04</span><div class="how-icon">✦</div><h3>Reason with GPT</h3><p>Uses the configured GPT model to synthesize only the verified evidence and clearly separates facts from recommendations.</p></article>
+        <article><span>05</span><div class="how-icon">✓</div><h3>Check uncertainty</h3><p>Surfaces source failures, conflicting evidence and confidence instead of silently inventing a conclusion.</p></article>
+        <article><span>06</span><div class="how-icon">↗</div><h3>Answer with sources</h3><p>Returns a natural AI-style response plus clickable source cards, key findings and actionable next steps.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <footer><span>Velora AI</span> · Live research intelligence · Evidence before confidence</footer>
+
+  <div class="modal hidden" id="modal">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel">
+      <button class="modal-x" data-close>×</button>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/frontend/app.js?v=velora-1"></script>
+</body>
+</html>
