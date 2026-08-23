@@ -1,7 +1,8 @@
-"""Public research-agent API backed by the generic evidence-first engine."""
+"""Public research-agent API backed by the adaptive LangGraph engine."""
 
 from typing import Any, Dict, Generator
 
+from .agentic_graph import run_adaptive_research
 from .research_engine import run_generic_research, stream_generic_research
 from .tools.competitor_search import competitor_profile_search, compare_competitors
 from .tools.database_tool import query_competitor_database, save_competitor_snapshot
@@ -35,8 +36,37 @@ def execute_tool(tool_name: str, tool_input: Dict[str, Any]) -> Any:
 
 
 def run_research_agent(user_goal: str, max_iterations: int = 8, context: str = "") -> Dict[str, Any]:
-    return run_generic_research(user_goal, max_iterations=max_iterations, context=context)
+    return run_adaptive_research(user_goal, max_iterations=max_iterations, context=context)
 
 
 def stream_research_agent(user_goal: str, max_iterations: int = 8, context: str = "") -> Generator[Dict[str, Any], None, None]:
-    yield from stream_generic_research(user_goal, max_iterations=max_iterations, context=context)
+    events: list[Dict[str, Any]] = [{"event": "goal_received", "user_goal": user_goal}]
+    result = run_adaptive_research(
+        user_goal,
+        max_iterations=max_iterations,
+        context=context,
+        event_sink=events.append,
+    )
+    yield from events
+    yield {
+        "event": "final_answer",
+        "final_answer": result.get("final_answer", ""),
+        "query": user_goal,
+        "summary": result.get("final_answer", ""),
+        "key_findings": result.get("verified_findings", []),
+        "ai_insights": result.get("prioritized_insights", []),
+        "sources": result.get("source_records", []),
+        "prioritized_insights": result.get("prioritized_insights", []),
+        "recommendations": result.get("recommendations", []),
+        "verified_findings": result.get("verified_findings", []),
+        "source_records": result.get("source_records", []),
+        "total_steps": result.get("iteration_count", 0),
+        "business_dashboard": result.get("business_dashboard", {}),
+        "business_context": result.get("business_context", {}),
+        "agent_pipeline": result.get("agent_pipeline", []),
+    }
+
+
+def run_generic_research_agent(user_goal: str, max_iterations: int = 8, context: str = "") -> Dict[str, Any]:
+    """Legacy evidence-first research (non-business pipeline)."""
+    return run_generic_research(user_goal, max_iterations=max_iterations, context=context)

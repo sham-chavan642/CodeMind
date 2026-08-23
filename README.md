@@ -1,3 +1,29 @@
+# Velora AI — Live Research Intelligence
+
+This version keeps the original multi-agent research backend but replaces the UI with the supplied premium blue-glass design language: an animated 3D-style AI orb, login/sign-up actions, live research status, evidence-backed AI answers, source cards, and a “How it works” section.
+
+## What is now wired
+- Live web search through Tavily.
+- Source scraping + evidence verification before synthesis.
+- GPT synthesis from verified evidence only (OpenAI is the default provider).
+- Clickable source cards and confidence indicator.
+- Streaming agent progress over SSE.
+- Research history and browser-local saved answers.
+- Existing business dashboard remains available when the query produces business intelligence.
+
+## Run locally
+1. Create/activate a Python virtual environment.
+2. Install dependencies: `pip install -r backend/requirements.txt`
+3. Put your API keys in `.env` (never commit the file).
+4. Set `LLM_PROVIDER=openai`, `LLM_API_KEY=<your OpenAI key>`, and optionally `OPENAI_MODEL=gpt-5.6-luna`.
+5. Set `TAVILY_API_KEY=<your Tavily key>` for live web research.
+6. Start: `uvicorn backend.main:app --reload --port 8000`
+7. Open: `http://127.0.0.1:8000/`
+
+The application intentionally does not fabricate an answer when live evidence cannot be retrieved. It shows a research-unavailable state instead.
+
+---
+
 #Project Name: Research & Competitor Tracking
 
 #Team Leader Name : Shyam Chavan
@@ -344,6 +370,23 @@ python -m unittest backend.test_task2 -v
 ```
 
 The legacy `backend/test_cases.py` suite targets the original curated ABC/XYZ demonstration fixtures and will fail without those fabricated fixtures; it is not a valid test for the zero-fabrication workflow. The new Task 2 suite is the authoritative validation for the public runner.
+
+### Adaptive Agentic Runtime
+
+The public runner is implemented in `backend/agentic_graph.py` with **LangGraph**. LangGraph is the best fit here because its `StateGraph` gives us explicit shared state and conditional edges, while `Send` supports parallel specialist fan-out and `MemorySaver` provides checkpointed execution without introducing a second orchestration service.
+
+This is an adaptive graph rather than a fixed seven-step script:
+
+* The planner decomposes each goal from intent, location, comparison needs, and the available iteration budget.
+* Specialist workers execute in parallel; the evaluator conditionally routes to synthesis or an evidence-recovery replan.
+* Tool failures are recorded and retried where possible, Maps can fall back to web competitor evidence, and direct URLs use scraper recovery.
+* Evidence reconciliation surfaces conflicting numeric claims and lowers the uncertainty level instead of silently selecting one.
+* Checkpoint metadata, recovery actions, evaluation results, deadlock signatures, and replan count are returned in the shared state for auditability.
+
+Run the adversarial failure/conflict/replanning test:
+```bash
+python -m pytest backend/test_agentic_graph.py -q
+```
 
 Run live API checks after adding a real Tavily key:
 ```bash

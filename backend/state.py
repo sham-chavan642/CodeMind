@@ -41,3 +41,6 @@ class AgentState(TypedDict):
     verified_findings: List[Dict[str, Any]]
     retrieved_urls: List[str]
     verification_notes: List[str]
+    business_context: Dict[str, Any]
+    business_dashboard: Dict[str, Any]
+    agent_pipeline: List[Dict[str, Any]]

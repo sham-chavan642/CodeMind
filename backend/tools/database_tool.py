@@ -122,3 +122,31 @@ def get_all_tracked_competitors() -> List[Dict[str, Any]]:
     except Exception as e:
         logger.error(f"Error fetching tracked competitors: {e}")
         return []
+
+
+def save_research_log(user_goal: str, steps_count: int, final_answer: str) -> bool:
+    """Persist a completed research session for history and auditability."""
+    try:
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                "INSERT INTO research_logs (user_goal, steps_count, final_answer, created_at) VALUES (?, ?, ?, ?)",
+                (user_goal, steps_count, final_answer, datetime.now().isoformat()),
+            )
+        return True
+    except sqlite3.Error as exc:
+        logger.error("Error saving research log: %s", exc)
+        return False
+
+
+def get_research_logs(limit: int = 20) -> List[Dict[str, Any]]:
+    """Return recent research sessions for the History view."""
+    try:
+        with sqlite3.connect(DB_PATH) as conn:
+            rows = conn.execute(
+                "SELECT user_goal, steps_count, final_answer, created_at FROM research_logs ORDER BY id DESC LIMIT ?",
+                (max(1, min(limit, 100)),),
+            ).fetchall()
+        return [{"user_goal": row[0], "steps_count": row[1], "final_answer": row[2], "created_at": row[3]} for row in rows]
+    except sqlite3.Error as exc:
+        logger.error("Error reading research logs: %s", exc)
+        return []

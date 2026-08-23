@@ -15,6 +15,8 @@ from .agent import run_research_agent, stream_research_agent
 from .tools.database_tool import (
     get_all_tracked_competitors,
     init_database,
+    save_research_log,
+    get_research_logs,
 )
 from .tools.change_detection_tool import detect_competitor_changes
 from .memory import context_for, forget, recall, remember
@@ -138,6 +140,12 @@ class ResearchResponse(BaseModel):
     verified_findings: Optional[list] = None
     retrieved_urls: Optional[list] = None
     verification_notes: Optional[list] = None
+    uncertainty: Optional[dict] = None
+    conflicts: Optional[list] = None
+    recovery_actions: Optional[list] = None
+    business_dashboard: Optional[dict] = None
+    business_context: Optional[dict] = None
+    agent_pipeline: Optional[list] = None
 
 
 # ============================================================
@@ -212,21 +220,19 @@ def health_check():
 
     return {
         "status": "healthy",
-        "service": "Autonomous Research & Competitor Intelligence Agent",
-        "version": "2.0.0",
+        "service": "BizIntel AI — Multi-Agent Business Research & Decision System",
+        "version": "3.0.0",
         "frontend": os.path.isdir(FRONTEND_DIR),
         "capabilities": [
-            "ReAct Agentic Reasoning Loop",
-            "Multi-Source Intelligence",
-            "Patents",
-            "ArXiv Research",
-            "News",
-            "Competitor Database",
-            "Automated Threat & Action Prioritization",
-            "Continuous Change Detection Engine",
+            "7-Agent Business Research Pipeline",
+            "Gemini Business Analysis",
+            "Tavily Web Research",
+            "Google Maps Local Competitors",
+            "Evidence Verification",
+            "SWOT & Risk Analysis",
+            "Opportunity Scoring",
+            "Context & Memory Management",
             "Live SSE Event Streaming",
-            "Domain-Agnostic Evidence-First Web Research",
-            "Source Provenance and Hallucination Validation",
         ],
     }
 
@@ -278,6 +284,7 @@ def execute_research(request: ResearchRequest):
 
         remember("short_term", conversation_id, "last_request", goal, "conversation")
         remember("short_term", conversation_id, "last_result", result_state.get("final_answer", ""), "tool_output")
+        save_research_log(goal, len(result_state.get("research_steps", [])), result_state.get("final_answer", ""))
 
         return {
             "user_goal": result_state.get(
@@ -343,7 +350,13 @@ def execute_research(request: ResearchRequest):
             "verified_findings": result_state.get("verified_findings", []),
             "retrieved_urls": result_state.get("retrieved_urls", []),
             "verification_notes": result_state.get("verification_notes", []),
+            "uncertainty": result_state.get("uncertainty", {}),
+            "conflicts": result_state.get("conflicts", []),
+            "recovery_actions": result_state.get("recovery_actions", []),
             "conversation_id": conversation_id,
+            "business_dashboard": result_state.get("business_dashboard", {}),
+            "business_context": result_state.get("business_context", {}),
+            "agent_pipeline": result_state.get("agent_pipeline", []),
         }
 
     except Exception as exc:
@@ -367,6 +380,11 @@ def get_memory(conversation_id: str = "default", scope: Optional[str] = None, li
     if scope and scope not in {"short_term", "long_term"}:
         raise HTTPException(status_code=400, detail="scope must be short_term or long_term")
     return {"conversation_id": conversation_id, "memories": recall(scope, conversation_id, limit)}
+
+
+@app.get("/api/research/history")
+def research_history(limit: int = 20):
+    return {"history": get_research_logs(limit)}
 
 
 @app.post("/api/memory/long-term")

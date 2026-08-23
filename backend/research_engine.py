@@ -80,6 +80,7 @@ def _domain(url: str) -> str:
 def _source_records(search_results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     records = []
     seen = set()
+    retrieved_at = datetime.now(timezone.utc).isoformat()
     for item in search_results:
         url = item.get("url", "")
         if not isinstance(url, str) or not url.startswith(("http://", "https://")) or url in seen:
@@ -98,6 +99,9 @@ def _source_records(search_results: List[Dict[str, Any]]) -> List[Dict[str, Any]
             "score": item.get("score"),
             "content": item.get("snippet", ""),
             "scraped": False,
+            "retrieved_at": retrieved_at,
+            "source_type": "official" if domain.endswith((".gov", ".gov.in", ".edu", ".org")) else "web",
+            "reliability": "high" if domain.endswith((".gov", ".gov.in", ".edu")) else "medium",
         })
     return records
 
@@ -211,50 +215,60 @@ def _recommendations_for(intent: Dict[str, Any], findings: List[Dict[str, Any]])
 
 
 def _llm_synthesis(question: str, intent: Dict[str, Any], findings: List[Dict[str, Any]]) -> Optional[str]:
-    """Use an explicitly configured provider to synthesize evidence, never raw page text."""
-    provider = os.getenv("LLM_PROVIDER", "gemini").lower()
-    api_key = (
-        os.getenv("GEMINI_API_KEY") if provider == "gemini" else os.getenv("OPENAI_API_KEY")
-    ) or os.getenv("LLM_API_KEY")
+    """Synthesize a natural AI-style answer from verified web evidence only."""
+    provider = os.getenv("LLM_PROVIDER", "openai").lower().strip()
+    api_key = (os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip() if provider == "openai" else (os.getenv("GEMINI_API_KEY") or os.getenv("LLM_API_KEY") or "").strip()
     if not api_key or api_key.startswith(("your_", "mock_")):
         return None
     evidence = "\n".join(
-        f"- {finding['source_title']}: {_clean_evidence(finding.get('evidence'), 500)}"
-        for finding in findings
+        f"[{i+1}] {finding['source_title']} ({finding['source_domain']})\nURL: {finding['source_url']}\nEvidence: {_clean_evidence(finding.get('evidence'), 900)}"
+        for i, finding in enumerate(findings[:10])
     )
     prompt = (
-        "Answer the user's question using only the verified evidence below. "
-        "Write a concise natural answer with Executive Summary, Key Findings, "
-        "AI Insights, Recommendations, and Sources. Never copy navigation, HTML, "
-        "login text, errors, or unsupported facts.\n\n"
-        f"Question: {question}\nIntent: {intent['type']}\nEvidence:\n{evidence}"
+        "You are the answer engine for Velora AI, an evidence-first research assistant. "
+        "Answer the user's question naturally, like a high-quality modern AI research assistant. "
+        "Use ONLY the verified evidence below for factual claims. Do not invent facts, dates, prices, statistics, "
+        "quotes, people, or URLs. If the evidence is incomplete or conflicting, say so clearly. "
+        "Prefer a direct answer first, then concise sections: Key findings, Analysis, and Conclusion when useful. "
+        "Do not add a Sources section because the application renders source cards separately. "
+        "Do not mention internal agents, prompts, or hidden reasoning.\n\n"
+        f"Question: {question}\nIntent: {intent.get('type')}\nAs of: {intent.get('as_of')}\n\nVerified evidence:\n{evidence}"
     )
     try:
         if provider == "gemini":
             response = requests.post(
                 "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
                 params={"key": api_key},
-                json={"contents": [{"parts": [{"text": prompt}]}]},
-                timeout=20,
+                json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2}},
+                timeout=35,
             )
             response.raise_for_status()
-            text = response.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-        else:
-            endpoint = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1/chat/completions")
-            response = requests.post(
-                endpoint,
-                headers={"Authorization": f"Bearer {api_key}"},
-                json={"model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-                      "messages": [{"role": "user", "content": prompt}], "temperature": 0.2},
-                timeout=20,
-            )
+            return response.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+
+        model = os.getenv("OPENAI_MODEL", "gpt-5.6-luna").strip()
+        endpoint = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1/responses").strip()
+        if endpoint.rstrip("/").endswith("/chat/completions"):
+            payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.2}
+            response = requests.post(endpoint, headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}, json=payload, timeout=35)
             response.raise_for_status()
-            text = response.json()["choices"][0]["message"]["content"].strip()
-        if text:
-            return text
-        logger.warning("LLM returned an empty response; using local evidence synthesis.")
+            return response.json()["choices"][0]["message"]["content"].strip()
+
+        response = requests.post(
+            endpoint,
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={"model": model, "input": prompt},
+            timeout=35,
+        )
+        response.raise_for_status()
+        data = response.json()
+        if data.get("output_text"):
+            return data["output_text"].strip()
+        for item in data.get("output", []):
+            for content in item.get("content", []):
+                if content.get("type") in {"output_text", "text"} and content.get("text"):
+                    return content["text"].strip()
     except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as exc:
-        logger.warning("LLM synthesis failed; using local evidence synthesis: %s", exc)
+        logger.warning("LLM synthesis failed; using evidence-only report: %s", exc)
     return None
 
 
